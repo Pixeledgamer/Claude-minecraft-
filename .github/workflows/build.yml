@@ -1,18 +1,29 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o blockhaven.zip
+      - name: Unpack the newest version
+        run: unzip -o "$(ls blockhaven-v*.zip | sort -V | tail -1)"
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: curl -fsSL -o app/src/main/assets/three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
       - run: gradle assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Blockhaven-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish the APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          APK="Blockhaven-v$VER.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            gh release upload "v$VER" "$APK" --clobber
+          else
+            gh release create "v$VER" "$APK" --title "Blockhaven v$VER" --notes "Download $APK below and open it on your phone." --target "$GITHUB_SHA"
+          fi
