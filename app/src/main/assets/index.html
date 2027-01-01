@@ -1,0 +1,62 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;font-family:sans-serif}
+canvas{display:block}
+button{position:fixed;width:62px;height:62px;border:2px solid #fff8;border-radius:12px;background:#1d2b4a99;color:#fff;font-size:13px;touch-action:none}
+button:active{background:#e8a33d}
+#x{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:24px;pointer-events:none}
+#m{position:fixed;inset:8% 18%;overflow:auto;background:#1d2b4af2;color:#fff;border-radius:12px;padding:12px;display:none;touch-action:pan-y;z-index:2}
+#m button{position:static;width:100%;height:auto;min-height:44px;margin:4px 0}
+/* Blocky pixel-style interface */
+body,button,input{font-family:monospace}
+button{border-radius:0;border:3px solid;border-color:#ddd #444 #444 #ddd;background:#777d;color:#fff;text-shadow:2px 2px #333;outline:2px solid #000}
+button:active{background:#8a93c8}
+/* pan-y on the buttons is what lets a swipe on them scroll the list */
+#m button,#menu button{touch-action:pan-y}
+#menu button{background:#777;margin:10px 0!important}
+#menu input{border:2px solid #aaa;background:#000;color:#fff;border-radius:0;box-sizing:border-box;padding:0 8px}
+#menu h2{font-size:34px;letter-spacing:4px;text-shadow:3px 3px #000}
+#m{background:#c6c6c6;color:#222;border:4px solid;border-color:#fff #555 #555 #fff;border-radius:0;outline:2px solid #000}
+.slots{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin:8px auto}
+#m .slot,.slot{position:relative;width:44px;height:44px;min-height:0;margin:0;padding:0;background:#8b8b8b;border:3px solid;border-color:#373737 #fff #fff #373737;outline:0;font-size:9px;overflow:hidden}
+.slot canvas{width:32px;height:32px;image-rendering:pixelated;display:block;margin:auto}
+.slot b{position:absolute;right:1px;bottom:0;font-size:12px}
+.slot.on{border-color:#fff;background:#aaa}
+#bar{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);display:flex;gap:2px}
+#bar .slot{position:relative;touch-action:none}
+#bars{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);width:336px;image-rendering:pixelated;pointer-events:none}
+@media (orientation:portrait){#bar{bottom:220px}#bar .slot{width:36px;height:40px}#bars{bottom:266px}}
+</style></head><body>
+<style>#sea{display:none;position:fixed;inset:0;pointer-events:none;overflow:hidden;background:radial-gradient(#1e6fb033,#06284fbb);animation:sway 3s ease-in-out infinite alternate}@keyframes sway{to{backdrop-filter:hue-rotate(12deg) blur(1.5px)}}#sea i{position:absolute;bottom:-20px;width:9px;height:9px;border:2px solid #cfefff99;border-radius:50%;animation:rise 5s linear infinite}@keyframes rise{to{transform:translate(20px,-110vh)}}#air{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);color:#bfe8ff;pointer-events:none}</style>
+<div id="sea"></div><div id="air"></div>
+<div id="x">+</div>
+<button id="f" style="left:82px;bottom:148px">▲</button>
+<button id="l" style="left:14px;bottom:80px">◀</button>
+<button id="r" style="left:150px;bottom:80px">▶</button>
+<button id="k" style="left:82px;bottom:12px">▼</button>
+<button id="fly" style="right:180px;bottom:80px;display:none">Fly</button>
+<button id="dn" style="right:180px;bottom:12px;display:none">Down</button>
+<button id="spr" style="right:180px;bottom:216px">Sprint</button>
+<button id="cr" style="right:180px;bottom:148px">Crouch</button>
+<button id="j" style="right:14px;bottom:12px">Jump</button>
+<button id="br" style="right:90px;bottom:80px">Break</button>
+<button id="pl" style="right:14px;bottom:80px">Place / Use</button>
+<button id="bag" style="right:90px;bottom:12px">Bag</button>
+<div id="m"></div>
+<div id="hp" style="position:fixed;left:50%;top:14px;transform:translateX(-50%);color:#fff;font-size:18px;text-shadow:1px 1px 2px #000;pointer-events:none"></div>
+<div id="bar"></div>
+<canvas id="hand" width="256" height="256" style="position:fixed;right:170px;bottom:100px;width:170px;height:170px;pointer-events:none;transform-origin:90% 100%"></canvas>
+<canvas id="bars" width="168" height="9"></canvas>
+<button id="eat" style="right:14px;top:82px;width:96px">Eat</button>
+<button id="nw" style="left:14px;top:12px">Menu</button>
+<div id="menu" style="position:fixed;inset:0;overflow:auto;background:#1d2b4a;color:#fff;z-index:5;padding:16px 18%;text-align:center;touch-action:pan-y"></div>
+<script>addEventListener('error',e=>{const d=document.createElement('pre');d.style.cssText='position:fixed;left:0;top:0;right:0;z-index:99;margin:0;padding:8px;background:#900;color:#fff;white-space:pre-wrap';d.textContent='Game error: '+(e.message||'a file failed to load: '+(e.target.src||''))+(e.lineno?' (line '+e.lineno+')':'');document.documentElement.append(d)},true)</script>
+<script src="three.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/worldgen.js"></script>
+<script src="js/blocks.js"></script>
+<script src="js/mobs.js"></script>
+<script src="js/play.js"></script>
+<script src="js/ui.js"></script>
+</body></html>
