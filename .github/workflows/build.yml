@@ -35,7 +35,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o "$(ls blockhaven-v*.zip | sort -V | tail -1)"
+      - run: 7z x -y "$(ls blockhaven-v*.zip | sort -V | tail -1)"
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: Build the exe
