@@ -112,14 +112,26 @@ function world_tick(dt){
   if((hudTime+=dt)>1){hudTime=0;showHp()}
   redrawNext();survival(dt);flow(dt);weather(dt);breed(dt);fishing(dt);
   clock+=dt;
-  const light=Math.max(.25,Math.min(1,.5+.8*Math.sin(clock/240*Math.PI*2)));
-  night=light<.45;
-  sky.copy(nightCol).lerp(dayCol,(light-.25)/.75);
-  const glow=Math.max(0,1-Math.abs(light-.55)/.3);
-  if(fancy)sky.lerp(dusk,glow*.6);
-  U.uTime.value=(U.uTime.value+dt)%600;U.uDusk.value=glow;
+  const inNether=typeof dim!=='undefined'&&dim==='nether',inEnd=typeof dim!=='undefined'&&dim==='end';
+  const light=inNether?.72:inEnd?.78:Math.max(.25,Math.min(1,.5+.8*Math.sin(clock/240*Math.PI*2)));
+  night=(inNether||inEnd)?false:light<.45;
+  if(inNether){
+    const nb=typeof netherBiome==='function'?netherBiome(Math.floor(p.x),Math.floor(p.z)):'Nether Wastes';
+    const nCol={'Nether Wastes':0x3a120d,'Crimson Forest':0x4c0f12,'Warped Forest':0x143538,'Soul Sand Valley':0x1a2b36,'Basalt Deltas':0x3a363c}[nb]||0x3a120d;
+    sky.setHex(nCol);
+    scene.fog.color.setHex(nCol);scene.fog.near=6;scene.fog.far=48;
+  }else if(inEnd){
+    sky.setHex(0x0b0714);
+    scene.fog.color.setHex(0x0b0714);scene.fog.near=10;scene.fog.far=72;
+  }else{
+    sky.copy(nightCol).lerp(dayCol,(light-.25)/.75);
+    const glow=Math.max(0,1-Math.abs(light-.55)/.3);
+    if(fancy)sky.lerp(dusk,glow*.6);
+    U.uDusk.value=glow;
+  }
+  U.uTime.value=(U.uTime.value+dt)%600;
   if(!sunDisc){sunDisc=disc(0xfff2a8);moonDisc=disc(0xdde4ff)}
-  sunDisc.visible=fancy&&!night;moonDisc.visible=fancy&&night;
+  sunDisc.visible=!inNether&&!inEnd&&fancy&&!night;moonDisc.visible=!inNether&&!inEnd&&fancy&&night;
   for(const o of [sunDisc,moonDisc])o.position.set(cam.position.x+SUN[0]*45,cam.position.y+SUN[1]*45,cam.position.z+SUN[2]*45);scene.background=sky;
   mat.color.setScalar(light);wet.color.setScalar(light);pane.color.setScalar(light);for(const c in mats)mats[c].color.setScalar(Math.max(.4,light));
   const count=h=>mobs.filter(m=>!!m.k.hostile===h).length;

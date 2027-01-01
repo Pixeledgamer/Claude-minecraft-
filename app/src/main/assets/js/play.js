@@ -50,7 +50,9 @@ function loadSaves(){
     };
   }catch(e){done()}
 }
-const save=()=>{if(current)saveFailed=!write('w_'+current,{tall,high,lush,variety,seed,edits,flows,ravines,biomes,structures,xp,bed,inv,layout,chests,jobs,signs,worn,creative,hp,food,clock,wear,animals:mobs.filter(m=>!m.k.hostile).map(m=>({n:Object.keys(KINDS).find(n=>KINDS[n]==m.k),x:m.x,y:m.y,z:m.z,hp:m.hp,young:m.young>0?m.young:0,keep:m.keep})),pos:[p.x,p.y,p.z,p.yaw]})};
+let dimStore={overworld:{edits:{},chests:{},flows:{},signs:{}},nether:{edits:{},chests:{},flows:{},signs:{}},end:{edits:{},chests:{},flows:{},signs:{}}};
+const syncDimStore=()=>{dimStore[dim]={edits,chests,flows,signs}};
+const save=()=>{if(!current)return;syncDimStore();saveFailed=!write('w_'+current,{dim,dimStore,tall,high,lush,variety,seed,edits,flows,ravines,biomes,structures,xp,bed,inv,layout,chests,jobs,signs,worn,creative,hp,food,clock,wear,animals:mobs.filter(m=>!m.k.hostile).map(m=>({n:Object.keys(KINDS).find(n=>KINDS[n]==m.k),x:m.x,y:m.y,z:m.z,hp:m.hp,young:m.young>0?m.young:0,keep:m.keep})),pos:[p.x,p.y,p.z,p.yaw]})};
 function aim(){
   const d=new THREE.Vector3(0,0,-1).applyEuler(cam.rotation);
   let prev=null,last=null;

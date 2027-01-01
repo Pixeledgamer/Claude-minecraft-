@@ -1,4 +1,4 @@
-# Pixeledcraft v0.38 item checklist (updated for 1.3 worldgen: deepslate, copper, amethyst geodes, ores)
+# Pixeledcraft v0.42 item checklist (updated for 1.3 worldgen, 1.4 biomes, 1.5 structures, 1.6 Nether, 1.7 The End)
 ✅ in the game, ❌ not yet. "In the game" can mean a simple version (see notes).
 
 ## Colours

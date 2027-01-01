@@ -1,3 +1,3 @@
-{"name":"pixeledcraft","productName":"Pixeledcraft","version":"0.38.0","description":"Pixeledcraft voxel game","author":"Pixeledcraft","main":"main.js",
+{"name":"pixeledcraft","productName":"Pixeledcraft","version":"0.42.0","description":"Pixeledcraft voxel game","author":"Pixeledcraft","main":"main.js",
  "devDependencies":{"electron":"33.4.11","electron-builder":"25.1.8"},
- "build":{"appId":"com.blockhaven.game","files":["main.js","web/**"],"win":{"target":"portable","artifactName":"Pixeledcraft-v0.38.exe"}}}
+ "build":{"appId":"com.blockhaven.game","files":["main.js","web/**"],"win":{"target":"portable","artifactName":"Pixeledcraft-v0.42.exe"}}}

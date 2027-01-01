@@ -386,7 +386,7 @@ function sunlit(x,y,z,ceil=H){
 const openSky=(x,y,z)=>{for(;y<H;y++)if(opaque(get(x,y,z)))return false;return true};
 // Block light: spread outwards from torches and lava, losing one level per block
 const AMETHYST_CLUSTER=names.indexOf('Amethyst Cluster');
-const glows=v=>v==16||v==GLOWSTONE||v==SHROOM||v==AMETHYST_CLUSTER||!!(SHAPE[v]&&SHAPE[v].kind=='torch');
+const glows=v=>v==16||v==GLOWSTONE||v==SHROOM||v==AMETHYST_CLUSTER||names[v]=='Nether Portal'||names[v]=='End Portal'||names[v]=='End Gateway'||names[v]=='End Rod'||!!(SHAPE[v]&&SHAPE[v].kind=='torch');
 const lampLight=(cx,cz)=>lampRead(cx,cz,lampData(cx,cz,opaque,glows));
 function lampData(cx,cz,blocked,lit){
   const R=14,W=16+2*R,L=new Uint8Array(W*W*H),q=[],ox=cx*16-R,oz=cz*16-R;
@@ -619,7 +619,7 @@ function want(cx,cz){
     const own={};
     for(const e in edits){const [x,,z]=e.split(',');if(x>>4==cx&&z>>4==cz)own[e]=edits[e]}
     waiting.set(k,{epoch,at:performance.now()});
-    gen.postMessage({k,cx,cz,epoch,names,edits:own,looted:Object.keys(chests),cfg:{seed,SEA,H,tall,high,lush,variety,biomes,structures,ravines}});
+    gen.postMessage({k,cx,cz,epoch,names,edits:own,looted:Object.keys(chests),cfg:{seed,SEA,H,tall,high,lush,variety,biomes,structures,ravines,dim}});
   }else if(performance.now()-w.at>4000)stopWorker();
   return false;
 }
@@ -643,4 +643,4 @@ const spawn=()=>{
   let x=24;if(biomes)while(x<4000&&land(x,24).t<=SEA)x+=16;p.x=x+.5;p.z=24.5;p.y=surface(x,24);p.vy=0};
 const surface=(x,z)=>{let y=H;while(y>0&&!get(x,y-1,z))y--;return y};
 let food=20,hunger=0,hp=20,clock=20,regen=0,night=false;const mobs=[];
-const showHp=()=>{drawBars();$('hp').innerHTML=art('food')+' '+(have(N('Bread'))+have(23)+have(26)+have(N('Raw Fish')))+' &nbsp;'+art('shield')+' '+defence()+' &nbsp;'+art(night?'moon':'sun')+' &nbsp;Lv '+level()+(biomes?' &nbsp;'+art('world')+' '+land(Math.floor(p.x),Math.floor(p.z)).b:'')};
+const showHp=()=>{drawBars();$('hp').innerHTML=art('food')+' '+(have(N('Bread'))+have(23)+have(26)+have(N('Raw Fish')))+' &nbsp;'+art('shield')+' '+defence()+' &nbsp;'+art(night?'moon':'sun')+' &nbsp;Lv '+level()+(biomes?' &nbsp;'+art('world')+' '+(typeof biomeNameAt==='function'?biomeNameAt(Math.floor(p.x),Math.floor(p.y),Math.floor(p.z)):land(Math.floor(p.x),Math.floor(p.z)).b):'')};

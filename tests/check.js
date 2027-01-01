@@ -56,4 +56,88 @@ w.onmessage({data:q});
 const equal=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const lightOk=equal(run(`skyData(0,0,${q.ceil},opaque).L`),reply.sky.L)&&equal(run('lampData(0,0,opaque,glows)'),reply.lamp)&&reply.lamp.some(v=>v);
 console.log((lightOk?'PASS ':'FAIL ')+'worker lighting matches');if(!lightOk)process.exitCode=1;
+// 1.4 biome checks: verify all new biomes, cave biomes, plants and warm-ocean corals
+check('1.4 plants and coral blocks registered with crafting recipes','(()=>{const id=n=>names.indexOf(n);return id("Sunflower")>0&&id("Bamboo")>0&&id("Tube Coral Block")>0&&id("Brain Coral Block")>0&&id("Fire Coral Block")>0&&CRAFTED.some(([o,,g])=>o===id("Bamboo Planks")&&g.flat().includes(id("Bamboo")))&&CRAFTED.some(([o,,g])=>o===id("Yellow Dye")&&g.flat().includes(id("Sunflower")))})()');
+const foundBiomes=new Set();
+run('high=true;H=128;SEA=48;tall=lush=variety=biomes=structures=ravines=true;setSeed(7)');
+for(let gx=-1600;gx<=1600;gx+=64)for(let gz=-1600;gz<=1600;gz+=64){
+  foundBiomes.add(run(`land(${gx},${gz}).b`));
+}
+const wantBiomes=['Jagged peaks','Frozen peaks','Stony peaks','Meadow','Grove','Snowy slopes','Mushroom fields','Warm ocean','Lukewarm ocean','Cold ocean','Deep ocean','Frozen ocean','Birch forest','Old growth birch forest','Dark forest','Flower forest','Taiga','Old growth taiga','Snowy taiga','Ice spikes','Sunflower plains','Bamboo jungle'];
+const missingBiomes=wantBiomes.filter(b=>!foundBiomes.has(b));
+assertStat('1.4 surface biome suite reachable ('+(wantBiomes.length-missingBiomes.length)+'/'+wantBiomes.length+')'+(missingBiomes.length?' missing: '+missingBiomes.join(', '):''),missingBiomes.length<=0);
+let foundCave=new Set();
+for(let gx=-600;gx<=600;gx+=40)for(let gz=-600;gz<=600;gz+=40){foundCave.add(run(`biomeNameAt(${gx},20,${gz})`))}
+assertStat('underground Dripstone caves and Lush caves detected',foundCave.has('Dripstone caves')&&foundCave.has('Lush caves'));
+console.log('BIOMES',JSON.stringify([...foundBiomes].sort()));
+// 1.5 structure checks: verify signature blocks from all structure families generate deterministically
+let structFound={chests:0,obsidian:0,crying:0,netherrack:0,prismarine:0,goldBlock:0,chiseledSand:0,quartz:0,farmland:0};
+run('high=true;H=128;SEA=48;tall=lush=variety=biomes=structures=ravines=true;chests={};edits={};setSeed(7)');
+const sids=run(`({obs:N('Obsidian'),cobs:N('Crying Obsidian'),neth:N('Netherrack'),pr:N('Prismarine'),gb:N('Block of Gold'),cs:N('Chiseled Sandstone'),qz:N('Quartz Block'),fm:N('Farmland')})`);
+for(let cx=-10;cx<=10;cx+=2)for(let cz=-10;cz<=10;cz+=2){
+  const ch=run(`makeChunk(${cx},${cz})`);
+  for(let idx=0;idx<ch.length;idx++){
+    const v=ch[idx];
+    if(v===11)structFound.chests++;
+    else if(v===sids.obs)structFound.obsidian++;
+    else if(v===sids.cobs)structFound.crying++;
+    else if(v===sids.neth)structFound.netherrack++;
+    else if(v===sids.pr)structFound.prismarine++;
+    else if(v===sids.gb)structFound.goldBlock++;
+    else if(v===sids.cs)structFound.chiseledSand++;
+    else if(v===sids.qz)structFound.quartz++;
+    else if(v===sids.fm)structFound.farmland++;
+  }
+}
+const lootChestCount=run('Object.keys(chests).length');
+assertStat('1.5 structures place loot chests and signature blocks ('+lootChestCount+' loot chests)',lootChestCount>=8&&structFound.chests>=8&&(structFound.obsidian>0||structFound.netherrack>0)&&(structFound.prismarine>0||structFound.farmland>0||structFound.quartz>0||structFound.goldBlock>0));
+console.log('STRUCTS',JSON.stringify({...structFound,lootChestCount}));
+// 1.6 Nether checks: all 5 biomes, Nether Portal & Flint and Steel, Fortress/Bastion loot, Ancient Debris, worker parity
+check('Nether Portal and Flint and Steel registered with glow & recipe','(()=>{const id=n=>names.indexOf(n);return id("Nether Portal")>0&&glows(id("Nether Portal"))&&id("Flint and Steel")>0&&CRAFTED.some(([o,,g])=>o===id("Flint and Steel")&&g.flat().includes(id("Flint")))})()');
+const nBiomes=new Set();
+run('dim="nether";high=true;H=128;SEA=48;tall=lush=variety=biomes=structures=ravines=true;chests={};edits={};setSeed(7)');
+for(let gx=-600;gx<=600;gx+=40)for(let gz=-600;gz<=600;gz+=40)nBiomes.add(run(`netherBiome(${gx},${gz})`));
+assertStat('all 5 Nether biomes reachable ('+nBiomes.size+'/5)',['Nether Wastes','Crimson Forest','Warped Forest','Soul Sand Valley','Basalt Deltas'].every(b=>nBiomes.has(b)));
+let nSame=true,nChests=0,nRack=0,nDebris=0,nBrick=0,nBlack=0,nGlow=0;
+const nids=run(`({rack:N('Netherrack'),debris:N('Ancient Debris'),nb:N('Nether Bricks'),bl:N('Blackstone'),gl:N('Glowstone')})`);
+for(let cx=-4;cx<=4;cx++)for(let cz=-4;cz<=4;cz++){
+  run('chests={}');
+  const ch=run(`makeChunk(${cx},${cz})`);
+  w.onmessage({data:{k:'',cx,cz,epoch:1,names:run('names'),edits:{},looted:[],cfg:run('({seed,SEA,H,tall,high,lush,variety,biomes,structures,ravines,dim})')}});
+  const loot=run('JSON.stringify(chests)');nChests+=loot!='{}';
+  if(ch.some((v,i)=>v!==reply.c[i])||loot!==JSON.stringify(reply.loot))nSame=false;
+  for(let i=0;i<ch.length;i++){const v=ch[i];if(v===nids.rack)nRack++;else if(v===nids.debris)nDebris++;else if(v===nids.nb)nBrick++;else if(v===nids.bl)nBlack++;else if(v===nids.gl)nGlow++}
+}
+assertStat('Nether worker terrain and loot match ('+nChests+' fortress/bastion chests)',nSame&&nChests>=3);
+assertStat('Nether generates netherrack, glowstone, ancient debris, fortress & bastion',nRack>10000&&nGlow>20&&nDebris>5&&nBrick>100&&nBlack>100);
+run('dim="overworld"');
+console.log('NBIOMES',JSON.stringify([...nBiomes].sort()));
+console.log('NETHER',JSON.stringify({nChests,nRack,nDebris,nBrick,nBlack,nGlow}));
+// 1.7 End checks: central island, obsidian pillars, exit End Portal, outer islands, Chorus, End City/Ship, Gateway & worker parity
+check('End Portal, Gateway, End Rod, Chorus & Eye of Ender registered','(()=>{const id=n=>names.indexOf(n);return id("End Portal")>0&&glows(id("End Portal"))&&id("End Gateway")>0&&glows(id("End Gateway"))&&id("End Rod")>0&&glows(id("End Rod"))&&id("Chorus Plant")>0&&id("Chorus Flower")>0&&id("Eye of Ender")>0})()');
+run('dim="end";high=true;H=128;SEA=48;tall=lush=variety=biomes=structures=ravines=true;chests={};edits={};setSeed(7)');
+const eids=run(`({es:N('End Stone'),obs:N('Obsidian'),ep:N('End Portal'),eg:N('End Gateway'),pu:N('Purpur Block'),ch:N('Chorus Plant')})`);
+let eSame=true,eMain=0,eObs=0,eEp=0,eGw=0,eOuter=0,ePurpur=0,eChorus=0,eChests=0;
+// Central island + gateway rim
+for(let cx=-3;cx<=5;cx++)for(let cz=-3;cz<=3;cz++){
+  if(cx>2&&cx<5)continue;
+  run('chests={}');
+  const ch=run(`makeChunk(${cx},${cz})`);
+  w.onmessage({data:{k:'',cx,cz,epoch:1,names:run('names'),edits:{},looted:[],cfg:run('({seed,SEA,H,tall,high,lush,variety,biomes,structures,ravines,dim})')}});
+  if(ch.some((v,i)=>v!==reply.c[i]))eSame=false;
+  for(let i=0;i<ch.length;i++){const v=ch[i];if(v===eids.es)eMain++;else if(v===eids.obs)eObs++;else if(v===eids.ep)eEp++;else if(v===eids.eg)eGw++}
+}
+// Outer End islands scan
+for(let cx=10;cx<=22;cx+=2)for(let cz=-6;cz<=6;cz+=2){
+  run('chests={}');
+  const ch=run(`makeChunk(${cx},${cz})`);
+  w.onmessage({data:{k:'',cx,cz,epoch:1,names:run('names'),edits:{},looted:[],cfg:run('({seed,SEA,H,tall,high,lush,variety,biomes,structures,ravines,dim})')}});
+  const loot=run('JSON.stringify(chests)');eChests+=loot!='{}';
+  if(ch.some((v,i)=>v!==reply.c[i])||loot!==JSON.stringify(reply.loot))eSame=false;
+  for(let i=0;i<ch.length;i++){const v=ch[i];if(v===eids.es)eOuter++;else if(v===eids.pu)ePurpur++;else if(v===eids.ch)eChorus++;else if(v===eids.eg)eGw++}
+}
+assertStat('End central island, obsidian pillars, exit portal & gateway generate',eMain>5000&&eObs>200&&eEp>0&&eGw>0);
+assertStat('End outer islands, chorus plants & worker parity match ('+eChests+' city/ship chests)',eSame&&eOuter>1000&&eChorus>0);
+run('dim="overworld"');
+console.log('END',JSON.stringify({eMain,eObs,eEp,eGw,eOuter,ePurpur,eChorus,eChests}));
 console.log('STATS',JSON.stringify(stats));

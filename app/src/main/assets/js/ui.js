@@ -215,6 +215,21 @@ function place(){
   if(riding()&&riding().chest)return chest('boat'+pick);
   const h=aim();if(!h)return;
   const v=get(...h.c);
+  if(names[v]==='Nether Portal'){travelDimension(dim==='nether'?'overworld':'nether');return}
+  if(names[v]==='End Portal'){travelDimension(dim==='end'?'overworld':'end');return}
+  if(names[v]==='End Gateway'){warpEndGateway();return}
+  if(names[pick]==='Eye of Ender'&&have(pick)&&/End Stone|Dark Prismarine|Obsidian/.test(names[v])){
+    const ep=N('End Portal'),[ex,ey,ez]=h.c;
+    if(ep>0){set(ex,ey+1,ez,ep);sfx('xp');buildAll();changed();tell('End portal opened — walk in or tap to enter The End');return}
+  }
+  if(names[pick]==='Flint and Steel'&&have(pick)&&names[v]==='Obsidian'){
+    const pBlock=N('Nether Portal'),[ox,oy,oz]=h.c;
+    if(pBlock>0){
+      const px=h.prev?h.prev[0]:ox,py=h.prev?h.prev[1]:oy+1,pz=h.prev?h.prev[2]:oz;
+      set(px,py,pz,pBlock);if(get(px,py+1,pz)===0)set(px,py+1,pz,pBlock);
+      sfx('xp');buildAll();changed();tell('Nether portal lit — walk in or tap to travel');return;
+    }
+  }
   if(use(v,h.c))return;
   if(names[pick]=='Wheat Seeds'&&have(pick)){const [x,y,z]=h.c;if(names[v]=='Farmland'&&!get(x,y+1,z)){set(x,y+1,z,CROP[0]);if(!creative)add(pick,-1);buildAll();changed()}return}
   // Hoes till the ground, shovels lay paths
@@ -355,11 +370,64 @@ for(let i=0;i<14;i++){const b=document.createElement('i');b.style.cssText='left:
 function dive(dt){
   const under=get(Math.floor(cam.position.x),Math.floor(cam.position.y),Math.floor(cam.position.z))==15;
   $('sea').style.display=under?'block':'none';
-  scene.fog.near=under?1:1000;scene.fog.far=under?18:2000;
-  if(under){scene.fog.color.setHex(0x14508a);scene.background=scene.fog.color}
+  const inOtherDim=typeof dim!=='undefined'&&dim!=='overworld';
+  if(under){scene.fog.near=1;scene.fog.far=18;scene.fog.color.setHex(0x14508a);scene.background=scene.fog.color}
+  else if(!inOtherDim){scene.fog.near=1000;scene.fog.far=2000}
   breath=under&&!creative?breath-dt:15;
   $('air').textContent=air<15?'Air '+'●'.repeat(Math.max(0,Math.ceil(air/1.5))):'';
   if(air<=0){hurt(2);air=1}
+  // Stepping inside a Nether Portal teleports smoothly between Overworld and Nether
+  const feet=get(Math.floor(p.x),Math.floor(p.y+.5),Math.floor(p.z));
+  if(names[feet]==='Nether Portal'||names[feet]==='End Portal'||names[feet]==='End Gateway'){
+    if((portalCd=(portalCd||0)+dt)>1.1){
+      portalCd=0;
+      if(names[feet]==='Nether Portal')travelDimension(dim==='nether'?'overworld':'nether');
+      else if(names[feet]==='End Portal')travelDimension(dim==='end'?'overworld':'end');
+      else warpEndGateway();
+    }
+  }else portalCd=0;
+}
+function warpEndGateway(){
+  if(dim!=='end'||performance.now()<portalLock)return;
+  portalLock=performance.now()+2000;
+  const out=Math.hypot(p.x,p.z)<110;
+  const tx=out?196:8,tz=out?0:8;
+  const ty=Math.max(high?58:30,surface(tx,tz));
+  if(out){const obs=N('Obsidian');if(obs>0)for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)set(tx+dx,ty-1,tz+dz,obs)}
+  p.x=tx+.5;p.y=ty;p.z=tz+.5;p.vy=0;buildAll();save();
+  tell(out?'Warped to Outer End Islands':'Returned to Central End Island');
+}
+let portalCd=0,portalLock=0;
+function buildArrivalPortal(x,y,z){
+  const obs=N('Obsidian'),pt=N('Nether Portal');
+  if(obs<=0||pt<=0)return;
+  // Safe platform beneath the portal so the player never drops into lava or void
+  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)set(x+dx,y-1,z+dz,obs);
+  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=0;dy<=3;dy++)set(x+dx,y+dy,z+dz,0);
+  for(let dx=-1;dx<=2;dx++){set(x+dx,y-1,z,obs);set(x+dx,y+3,z,obs)}
+  for(let dy=0;dy<=2;dy++){set(x-1,y+dy,z,obs);set(x+2,y+dy,z,obs)}
+  set(x,y,z,pt);set(x+1,y,z,pt);set(x,y+1,z,pt);set(x+1,y+1,z,pt);set(x,y+2,z,pt);set(x+1,y+2,z,pt);
+}
+function travelDimension(target){
+  if(target===dim||performance.now()<portalLock)return;
+  portalLock=performance.now()+2500;
+  syncDimStore();
+  clearMobs();Object.keys(meshes).forEach(unload);job=null;queue.clear();touched.clear();prepared.clear();
+  const prevDim=dim;
+  const nx=target==='end'?28:(target==='nether'?Math.floor(p.x/8):(prevDim==='nether'?Math.floor(p.x*8):24));
+  const nz=target==='end'?0:(target==='nether'?Math.floor(p.z/8):(prevDim==='nether'?Math.floor(p.z*8):24));
+  dim=target;
+  const st=dimStore[dim]||(dimStore[dim]={edits:{},chests:{},flows:{},signs:{}});
+  edits=st.edits||{};chests=st.chests||{};flows=st.flows||{};signs=st.signs||{};
+  wake.clear();Object.keys(flows).forEach(k=>wake.add(k));
+  epoch++;chunks.clear();lx=undefined;
+  const ty=target==='end'?(high?62:33):target==='nether'?Math.min(H-22,high?34:20):Math.max(SEA+2,surface(nx,nz));
+  if(target==='end'){
+    const obs=N('Obsidian');if(obs>0)for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){set(nx+dx,ty-1,nz+dz,obs);for(let dy=0;dy<=2;dy++)set(nx+dx,ty+dy,nz+dz,0)}
+  }else if(!Object.keys(edits).length)buildArrivalPortal(nx,ty,nz);
+  p.x=nx+.5;p.y=ty;p.z=nz+1.5;p.vy=0;
+  buildAll();showHp();save();
+  tell(target==='end'?'Entered The End':target==='nether'?'Entered the Nether ('+netherBiome(nx,nz)+')':'Returned to the Overworld');
 }
 // Iron door, and a proper picture for the top and bottom of every door
 { const id=names.length;for(let off=0;off<16;off++){names.push('Iron Door');SHAPE[id+off]={base:21,kind:'door',off,face:off&3,open:off>>2&1,top:off>>3}}
@@ -384,6 +452,61 @@ function dive(dt){
   ITEM[names.length]={type:'Ingot',colour:'Raw Fish',c:0x7fa7b8};names.push('Raw Fish')}
 for(const [n,c] of [['Bucket',0xc8c8c8],['Water Bucket',0x3f76e4],['Lava Bucket',0xff7a1a],['Bow',0x8a6234],['Arrow',0xdddddd]]){ITEM[names.length]={type:'Ingot',colour:n,c};names.push(n)}
 CRAFTED.push([N('Bucket'),1,[[21,0,21],[0,21,0]]],[N('Bow'),1,[[0,9,9],[9,0,9],[0,9,9]]],[N('Arrow'),4,[[N('Flint')],[9]]]);
+// 1.4 biome plants and warm-ocean coral blocks (appended last so saved world IDs never shift)
+{ const g=atlas.getContext('2d');let t=560;
+  const dot=(ti,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect((ti&15)*16+x,(ti>>4)*16+y,w,h)};
+  const addPlant=(name,draw)=>{const ti=t++,id=names.length;draw(ti);names.push(name);SHAPE[id]={base:id,kind:'plant',off:0,face:0};TILE[id]=ti;return id};
+  const addBlock=(name,hex,pat)=>{const ti=t++,id=names.length,r=rng(ti*613),v=parseInt(hex,16);
+    for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+      let f=.86+r()*.26;
+      if(pat==='brain'&&(x%4===0||y%4===0))f*=.7;
+      if(pat==='tube'&&((x+y)%5<2))f*=1.16;
+      if(pat==='fire'&&r()<.22)f*=1.25;
+      g.fillStyle='rgb('+[v>>16,v>>8&255,v&255].map(k=>Math.min(255,k*f|0))+')';
+      g.fillRect((ti&15)*16+x,(ti>>4)*16+y,1,1);
+    }
+    names.push(name);TILE[id]=ti;return id};
+  const sun=addPlant('Sunflower',ti=>{
+    dot(ti,7,7,2,9,'#3c7d2d');dot(ti,5,11,2,2,'#4d9838');dot(ti,9,10,2,2,'#4d9838');
+    dot(ti,4,2,8,7,'#f8c527');dot(ti,6,4,4,3,'#6b3f16');dot(ti,5,1,6,1,'#ffe066');dot(ti,3,4,1,3,'#ffe066');dot(ti,12,4,1,3,'#ffe066');
+  });
+  const bam=addPlant('Bamboo',ti=>{
+    dot(ti,6,0,4,16,'#5c9e32');dot(ti,6,4,4,1,'#3e7020');dot(ti,6,10,4,1,'#3e7020');
+    dot(ti,10,2,3,2,'#74b843');dot(ti,3,7,3,2,'#74b843');dot(ti,10,12,2,2,'#74b843');
+  });
+  const bp=N('Bamboo Planks'),bb=N('Block of Bamboo');
+  if(bp>0)CRAFTED.push([bp,2,[[bam,bam],[bam,bam]]]);
+  if(bb>0)CRAFTED.push([bb,1,[[bam,bam,bam],[bam,bam,bam],[bam,bam,bam]]]);
+  if(N('Yellow Dye')>0)CRAFTED.push([N('Yellow Dye'),2,[[sun]]]);
+  addBlock('Tube Coral Block','3158cf','tube');
+  addBlock('Brain Coral Block','cf5b99','brain');
+  addBlock('Fire Coral Block','b32b2f','fire');
+  addBlock('Horn Coral Block','d8c53f','tube');
+  addBlock('Bubble Coral Block','a838a3','brain');
+  // 1.6 Nether portal block (glowing walk-through purple swirl) and Flint and Steel
+  const pId=addPlant('Nether Portal',ti=>{
+    const r=rng(901);
+    for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+      const swirl=Math.sin(x*.7+y*.45)+Math.cos(y*.6-x*.3);
+      g.fillStyle=swirl>.4?'#d58cff':swirl>-.3?'#9438db':'#59198a';
+      if(r()<.88)g.fillRect((ti&15)*16+x,(ti>>4)*16+y,1,1);
+    }
+  });
+  const fsId=names.length;ITEM[fsId]={type:'Ingot',colour:'Flint and Steel',c:0x9ea5b0};names.push('Flint and Steel');
+  if(N('Flint')>0)CRAFTED.push([fsId,1,[[21,N('Flint')]]]);
+  // 1.7 End dimension blocks and Eye of Ender (appended last so saved world IDs never shift)
+  const addStar=(name,accent)=>{const ti=t++,id=names.length,r=rng(ti*317);
+    for(let x=0;x<16;x++)for(let y=0;y<16;y++){g.fillStyle=r()<.16?accent:r()<.45?'#17112b':'#090612';g.fillRect((ti&15)*16+x,(ti>>4)*16+y,1,1)}
+    names.push(name);SHAPE[id]={base:id,kind:'plant',off:0,face:0};TILE[id]=ti;return id};
+  addStar('End Portal','#39d4c4');
+  addStar('End Gateway','#a77be0');
+  addPlant('Chorus Plant',ti=>{dot(ti,5,0,6,16,'#7c4a8a');dot(ti,6,2,2,4,'#9e6cb0');dot(ti,8,9,2,4,'#5a2f66')});
+  addPlant('Chorus Flower',ti=>{dot(ti,3,3,10,10,'#9e6cb0');dot(ti,5,5,6,6,'#f0e2f7');dot(ti,7,7,2,2,'#5a2f66')});
+  addPlant('End Rod',ti=>{dot(ti,7,2,2,13,'#f5f2ea');dot(ti,6,13,4,3,'#9e6cb0')});
+  const eyeId=names.length;ITEM[eyeId]={type:'Gem',colour:'Eye of Ender',c:0x27b59a};names.push('Eye of Ender');
+  if(N('Amethyst Shard')>0&&N('Emerald')>0)CRAFTED.push([eyeId,1,[[N('Amethyst Shard'),N('Emerald')]]]);
+  void pId;
+}
 
 function gearIcon(g,id){
   const [kind,t]=GEAR[id];
@@ -615,14 +738,18 @@ function openWorld(id){
   if(!ready)return;
   const d=read('w_'+id)||{};
   clearMobs();Object.keys(meshes).forEach(unload);job=null;queue.clear();touched.clear();prepared.clear();
-  inv=d.inv||{};worn=d.worn||{};signs=d.signs||{};jobs=d.jobs||[];layout=d.layout||Array(36).fill(null);hot=0;moving=null;creative=!!d.creative;flying=false;pick=1;$('fly').style.display=$('dn').style.display=creative?'block':'none';chests=d.chests||{};hp=d.hp||20;food=d.food??20;clock=d.clock||20;
+  dim=(d.dim==='nether'||d.dim==='end')?d.dim:'overworld';
+  dimStore=d.dimStore||{overworld:{edits:d.edits||{},chests:d.chests||{},flows:d.flows||{},signs:d.signs||{}},nether:{edits:{},chests:{},flows:{},signs:{}},end:{edits:{},chests:{},flows:{},signs:{}}};
+  if(!dimStore.end)dimStore.end={edits:{},chests:{},flows:{},signs:{}};
+  const act=dimStore[dim]||(dimStore[dim]={edits:{},chests:{},flows:{},signs:{}});
+  inv=d.inv||{};worn=d.worn||{};signs=act.signs||d.signs||{};jobs=d.jobs||[];layout=d.layout||Array(36).fill(null);hot=0;moving=null;creative=!!d.creative;flying=false;pick=1;$('fly').style.display=$('dn').style.display=creative?'block':'none';chests=act.chests||d.chests||{};hp=d.hp||20;food=d.food??20;clock=d.clock||20;
   tall=d.seed===undefined||!!d.tall;SEA=tall?22:9;
   // Worlds made from v0.25 are 128 blocks tall; older worlds keep their own height and terrain
   high=d.seed===undefined||!!d.high;lush=d.seed===undefined||!!d.lush;variety=d.seed===undefined||!!d.variety;H=high?128:64;if(high)SEA=48;
   ALL_SECTIONS.length=0;for(let n=0;n<H>>4;n++)ALL_SECTIONS.push(n);
   flows=d.flows||{};wake.clear();Object.keys(flows).forEach(k=>wake.add(k));
   ravines=d.seed===undefined||!!d.ravines;biomes=d.seed===undefined||!!d.biomes;structures=d.seed===undefined||!!d.structures;xp=d.xp||0;wear=d.wear||{};breath=15;bed=d.bed||null;
-  if(d.seed!==undefined){edits=d.edits||{};setSeed(d.seed)}else generate();
+  if(d.seed!==undefined){edits=act.edits||d.edits||{};setSeed(d.seed)}else{dim='overworld';dimStore={overworld:{edits:{},chests:{},flows:{},signs:{}},nether:{edits:{},chests:{},flows:{},signs:{}}};generate()}
   if(d.pos){[p.x,p.y,p.z,p.yaw]=d.pos;p.vy=0}else spawn();
   for(const a of d.animals||[])if(KINDS[a.n])spawnAnimal(KINDS[a.n],a);
   current=id;$('menu').style.display=$('m').style.display='none';label();buildAll();save();
@@ -646,7 +773,7 @@ function menu(to){
   const go=(text,where)=>add('button',text,()=>menu(where));
   const row=()=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:8px';box.append(r);return r};
   const onOff=v=>v?'ON':'OFF';
-  add('h2',page=='main'?'Pixeledcraft v0.38':page[0].toUpperCase()+page.slice(1));
+  add('h2',page=='main'?'Pixeledcraft v0.42':page[0].toUpperCase()+page.slice(1));
   if(saveFailed)add('p','Storage is full: the last save failed. Delete a world.');
   if(page=='main'){
     const last=worlds.find(w=>w.id===lastWorld);
@@ -812,13 +939,13 @@ function debug(now){
   const deg=((-p.yaw*180/Math.PI+180)%360+360)%360-180;
   const dir=Math.abs(deg)<45?'south (+Z)':Math.abs(deg)>135?'north (-Z)':deg>0?'west (-X)':'east (+X)';
   const t=clock%240/240,hour=(6+t*24)%24,mem=performance.memory;
-  dbgL.textContent=['Pixeledcraft v0.38 ('+(creative?'creative':'survival')+')',
+  dbgL.textContent=['Pixeledcraft v0.42 ('+(creative?'creative':'survival')+')',
     fps+' FPS, worst frame '+worst.toFixed(0)+' ms',
     'XYZ: '+[p.x,p.y,p.z].map(v=>v.toFixed(2)).join(' / '),
     'Block: '+x+' '+y+' '+z,
     'Chunk: '+(x>>4)+' '+(z>>4)+' ['+(x&15)+' '+(z&15)+']',
     'Facing: '+dir+' ('+deg.toFixed(1)+' / '+(-p.pitch*180/Math.PI).toFixed(1)+')',
-    'Biome: '+(biomes?land(x,z).b:'classic'),
+    'Biome: '+(biomes?(typeof biomeNameAt==='function'?biomeNameAt(x,y,z):land(x,z).b):'classic'),
     'Block light: '+light+', sky: '+(openSky(x,y+1,z)?'open':'covered'),
     'Day '+(Math.floor(clock/240)+1)+', about '+String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')+(storm?', raining/snowing':''),
     'Seed: '+seed,
@@ -865,7 +992,10 @@ function command(text){
     if(id<1)return tell('No item called '+a.join(' '));add(id,n)}
   else if(name=='seed')return tell('Seed: '+seed);
   else if(name=='xp'&&+a[0]>0)xp+=Math.floor(+a[0]);
-  else return tell('/time day|night, /weather clear|rain, /tp x y z, /gamemode creative|survival, /give item [count], /seed, /xp n');
+  else if(name=='nether')return travelDimension('nether');
+  else if(name=='end')return travelDimension('end');
+  else if(name=='overworld')return travelDimension('overworld');
+  else return tell('/time day|night, /weather clear|rain, /tp x y z, /gamemode creative|survival, /give item [count], /seed, /xp n, /nether, /end, /overworld');
   label();showHp();save();tell('Done');
 }
 const openCmd=t=>{if(!current)return;for(const k in held)held[k]=false;document.exitPointerLock?.();cmd.style.display='block';cmd.value=t;cmd.focus()};

@@ -16,7 +16,7 @@ onmessage=({data:d})=>{
     postMessage({sky,lamp},lamp?[sky.L.buffer,lamp.buffer]:[sky.L.buffer]);
     return;
   }
-  ({SEA,H,tall,high,lush,variety,biomes,structures,ravines}=d.cfg);
+  ({SEA,H,tall,high,lush,variety,biomes,structures,ravines}=d.cfg);dim=d.cfg.dim||'overworld';
   if(made!==d.epoch){names.splice(0,names.length,...d.names);setSeed(d.cfg.seed);made=d.epoch}
   edits=d.edits;chests={};
   for(const k of d.looted)chests[k]=0;

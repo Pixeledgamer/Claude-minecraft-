@@ -3,5 +3,5 @@ android {
   namespace 'com.blockhaven.game'
   compileSdk 34
   signingConfigs { debug { storeFile file('test.p12'); storeType 'pkcs12'; storePassword 'android'; keyAlias 'key'; keyPassword 'android' } }
-  defaultConfig { applicationId 'com.blockhaven.game'; minSdk 24; targetSdk 34; versionCode 66; versionName '0.38'; manifestPlaceholders = [ver: '0.38'] }
+  defaultConfig { applicationId 'com.blockhaven.game'; minSdk 24; targetSdk 34; versionCode 70; versionName '0.42'; manifestPlaceholders = [ver: '0.42'] }
 }
