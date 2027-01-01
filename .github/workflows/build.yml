@@ -7,8 +7,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack the newest version
-        run: unzip -o "$(ls pixeledcraft-v*.zip | sort -V | tail -1)"
       - name: Check the game code
         run: node tests/check.js
       - uses: actions/setup-java@v4
@@ -37,7 +35,6 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - run: 7z x -y "$(ls pixeledcraft-v*.zip | sort -V | tail -1)"
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: Build the exe
