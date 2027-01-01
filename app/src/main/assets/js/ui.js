@@ -274,7 +274,7 @@ function mine(dt){
   const [x,y,z]=h.c,v=get(x,y,z),k=h.c.join();
   if(y<1)return;
   if(!mining||mining.k!==k)mining={k,t:0};
-  const b=T(v),timber=/Log|Planks|Wood|Stem|Hyphae|Bamboo|Door|Fence|Sign|Shelf/.test(names[v]),rock=[3,10,17,18].includes(b)||/Ore$|Debris|Obsidian|Block of|Netherrack|Magma/.test(names[v]),woody=[4,7,8,11].includes(b)||timber,soil=[1,2,6,19].includes(b);
+  const b=T(v),timber=/Log|Planks|Wood|Stem|Hyphae|Bamboo|Door|Fence|Sign|Shelf/.test(names[v]),rock=[3,10,17,18].includes(b)||/Ore$|Debris|Obsidian|Block of|Netherrack|Magma|Deepslate|Tuff|Calcite|Basalt|Dripstone|Amethyst/.test(names[v]),woody=[4,7,8,11].includes(b)||timber,soil=[1,2,6,19].includes(b);
   const need=rock?[4,1.2,.6,.35,.22,.15][tier('pick')]:woody?[1.2,.6,.4,.25,.18,.12][tier('axe')]:soil||/Dirt|Gravel|Sand$|Podzol|Mycelium|Mud$|Soul|Farmland/.test(names[v])?[.5,.25,.18,.12,.09,.06][tier('shovel')]:.4;
   mining.t+=dt*(creative?50:1);$('x').textContent='+';
   if(creative&&mining.t<need)mining.t=need;
@@ -479,9 +479,21 @@ function bag(table){
     $('m').append(list);return;
   }size=table===true?3:2;grid=[];sel=0;moving=null;drawCraft()}
 function furnace(){
-  panel('Furnace: 1 coal ore or planks per item, 8 seconds each. Waiting: '+jobs.length);
-  const fuel=have(17)?17:7;
-  for(const [text,from,to] of [['Smelt sand into glass',6,12],['Smelt iron ore into an ingot',18,21],...[['Raw Iron','Iron ingot'],['Raw Gold','Gold Ingot'],['Raw Copper','Copper Ingot'],['Ancient Debris','Netherite Scrap']].map(([a,b])=>['Smelt '+a+' into '+b,names.indexOf(a),names.indexOf(b)])]){
+  panel('Furnace: 1 coal, coal ore, or planks per item, 8 seconds each. Waiting: '+jobs.length);
+  const coalId=names.indexOf('Coal'),fuel=coalId>0&&have(coalId)?coalId:have(17)?17:7;
+  const list=[
+    ['Smelt sand into glass',6,12],
+    ['Smelt iron ore into an ingot',18,21],
+    ['Smelt Deepslate Iron Ore into Iron ingot',names.indexOf('Deepslate Iron Ore'),21],
+    ...[['Raw Iron','Iron ingot'],['Raw Gold','Gold Ingot'],['Raw Copper','Copper Ingot'],
+        ['Copper Ore','Copper Ingot'],['Deepslate Copper Ore','Copper Ingot'],
+        ['Gold Ore','Gold Ingot'],['Deepslate Gold Ore','Gold Ingot'],
+        ['Cobbled Deepslate','Deepslate'],
+        ['Deepslate Bricks','Cracked Deepslate Bricks'],
+        ['Deepslate Tiles','Cracked Deepslate Tiles'],
+        ['Ancient Debris','Netherite Scrap']].map(([a,b])=>['Smelt '+a+' into '+b,names.indexOf(a),names.indexOf(b)])
+  ].filter(([,f,t])=>f>0&&t>0);
+  for(const [text,from,to] of list){
     const ok=have(from)&&have(fuel);
     button(text,()=>{if(ok){add(from,-1);add(fuel,-1);jobs.push({to,left:8});changed();furnace()}},!ok);
   }
@@ -634,7 +646,7 @@ function menu(to){
   const go=(text,where)=>add('button',text,()=>menu(where));
   const row=()=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:8px';box.append(r);return r};
   const onOff=v=>v?'ON':'OFF';
-  add('h2',page=='main'?'Pixeledcraft v0.35':page[0].toUpperCase()+page.slice(1));
+  add('h2',page=='main'?'Pixeledcraft v0.38':page[0].toUpperCase()+page.slice(1));
   if(saveFailed)add('p','Storage is full: the last save failed. Delete a world.');
   if(page=='main'){
     const last=worlds.find(w=>w.id===lastWorld);
@@ -800,7 +812,7 @@ function debug(now){
   const deg=((-p.yaw*180/Math.PI+180)%360+360)%360-180;
   const dir=Math.abs(deg)<45?'south (+Z)':Math.abs(deg)>135?'north (-Z)':deg>0?'west (-X)':'east (+X)';
   const t=clock%240/240,hour=(6+t*24)%24,mem=performance.memory;
-  dbgL.textContent=['Pixeledcraft v0.35 ('+(creative?'creative':'survival')+')',
+  dbgL.textContent=['Pixeledcraft v0.38 ('+(creative?'creative':'survival')+')',
     fps+' FPS, worst frame '+worst.toFixed(0)+' ms',
     'XYZ: '+[p.x,p.y,p.z].map(v=>v.toFixed(2)).join(' / '),
     'Block: '+x+' '+y+' '+z,

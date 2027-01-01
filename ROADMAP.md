@@ -6,7 +6,7 @@ Audit of v0.35 from code searches, not play-testing. The 1.18 list is from gener
 ## 1. World
 - 🟡 Height: 128 (tall worlds); target -64 to 320, chunk sections
 - 🟡 Terrain: biomes, rivers, oceans, caves, ravines
-- ❌ Noise caves, aquifers, deepslate layer and variants, height-based ores, copper, amethyst geodes
+- ✅ Noise caves, aquifers, deepslate layer and variants, height-based ores, copper, amethyst geodes (v0.38)
 - 🟡 Biomes left: peaks, meadow, grove, snowy slopes, mushroom fields, dripstone caves, ocean/forest/taiga variants, ice spikes, sunflower plains, bamboo jungle
 - 🟡 Structures: dungeons only. ❌ village, mineshaft, stronghold, desert pyramid, jungle temple, igloo, witch hut, pillager outpost, monument, mansion, shipwreck, ocean ruin, buried treasure, ruined portal, fossil
 - ❌ Nether: 5 biomes, fortress, bastion, portals
@@ -65,7 +65,7 @@ Per-item ticks live in ITEMS.md (last updated v0.29). Colours and wood sets are 
 |-|-|-|
 | 0.36 🟡 | Terrain generation in a worker and lighting for new chunks in a worker (v0.37, test on phone); meshing still to move | Flying is smooth |
 | 0.37 | Chunk sections, safer save format, saved mobs | Old worlds load |
-| 0.38-0.42 | Full height, noise caves, ores, biomes | 1.18-style terrain runs well on your phone |
+| 0.38 🟡 | Noise caves, aquifers, deepslate transition & variants, height-based ores, copper veins, amethyst geodes (done); full -64..320 height & remaining biomes next | 1.18-style terrain runs well on your phone |
 | 0.43-0.47 | Items, food, farming, smelting blocks | Survival start needs no commands |
 | 0.48-0.55 | Pathfinding and all overworld mobs | Each behaves distinctly |
 | 0.56-0.62 | Structures, villages, trading, raids | Exploring pays off |

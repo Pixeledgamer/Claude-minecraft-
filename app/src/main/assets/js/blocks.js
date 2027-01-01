@@ -66,6 +66,13 @@ const EXTRA=[];
   });
 }
 names.push(...EXTRA.map(e=>e[0]));
+// Give Deepslate a layered horizontal slate texture instead of vertical bark stripes
+{ const g=atlas.getContext('2d'),ds=names.indexOf('Deepslate'),dr=rng(771);
+  if(ds>=38){const tx=(ds&15)*16,ty=(ds>>4)*16;
+    for(let y=0;y<16;y++){const band=(y%4===0||y%7===0)?.8:.96+(dr()-.5)*.08;
+      for(let x=0;x<16;x++){const f=band+(dr()-.5)*.14-(x%6===y%3?.08:0);
+        g.fillStyle='rgb('+[0x4c,0x4e,0x56].map(v=>Math.max(0,Math.min(255,v*f|0)))+')';
+        g.fillRect(tx+x,ty+y,1,1);}}}}
 // Shaped blocks reuse their parent's texture. Stairs take four ids, one per direction
 const SHAPE={};
 function shaped(base,kind,suffix,name){
@@ -304,7 +311,16 @@ const DROPS={};
     TILE[id]=tile(drip?'86705c':'a77be0',drip?(x,y)=>Math.abs(x-7.5)<(16-y)/4:(x,y)=>y>12-k*3&&x%5>1&&y>12-k*3+Math.abs(x%5-3)*2)});
   for(const [n,type,c] of [['Coal', 'Lump', '2b2b2e'], ['Charcoal', 'Lump', '4a3a30'], ['Raw Iron', 'Lump', 'd8a98a'], ['Raw Gold', 'Lump', 'f0b93c'], ['Raw Copper', 'Lump', 'd97b52'], ['Gold Ingot', 'Ingot', 'f5cf3a'], ['Copper Ingot', 'Ingot', 'c06b4d'], ['Netherite Ingot', 'Ingot', '4a4346'], ['Iron Nugget', 'Nugget', 'dfe2e4'], ['Gold Nugget', 'Nugget', 'f5cf3a'], ['Copper Nugget', 'Nugget', 'c06b4d'], ['Diamond', 'Gem', '5ee6dc'], ['Emerald', 'Gem', '27c45a'], ['Lapis Lazuli', 'Gem', '2a55c4'], ['Nether Quartz', 'Gem', 'ece6df'], ['Amethyst Shard', 'Gem', 'a77be0'], ['Redstone Dust', 'Dust', 'd62b20'], ['Netherite Scrap', 'Lump', '6a4e44'], ['Flint', 'Lump', '3c3c40']]){if(names.includes(n))continue;ITEM[names.length]={type,colour:n,c:parseInt(c,16)};names.push(n)}
   const id=n=>names.indexOf(n),drop=(ore,item,count=1)=>{for(const n of [ore+' Ore','Deepslate '+ore+' Ore'])if(id(n)>0)DROPS[id(n)]=[id(item),count]};
-  drop('Copper','Raw Copper',3);drop('Gold','Raw Gold');drop('Diamond','Diamond');drop('Emerald','Emerald');drop('Lapis Lazuli','Lapis Lazuli',6);drop('Redstone','Redstone Dust',4);
+  drop('Coal','Coal');drop('Iron','Raw Iron');drop('Copper','Raw Copper',3);drop('Gold','Raw Gold');drop('Diamond','Diamond');drop('Emerald','Emerald');drop('Lapis Lazuli','Lapis Lazuli',6);drop('Redstone','Redstone Dust',4);
+  if(id('Deepslate')>0&&id('Cobbled Deepslate')>0)DROPS[id('Deepslate')]=[id('Cobbled Deepslate'),1];
+  if(id('Coal')>0)DROPS[17]=[id('Coal'),1];
+  if(id('Raw Iron')>0)DROPS[18]=[id('Raw Iron'),1];
+  // Deepslate variant progression and copper lightning rod crafting recipes
+  for(const [from,to,qty] of [['Cobbled Deepslate','Polished Deepslate',4],['Polished Deepslate','Deepslate Bricks',4],['Deepslate Bricks','Deepslate Tiles',4]]){
+    const a=id(from),b=id(to);if(a>0&&b>0)CRAFTED.push([b,qty,[[a,a],[a,a]]]);
+  }
+  if(id('Cobbled Deepslate Slab')>0&&id('Chiseled Deepslate')>0)CRAFTED.push([id('Chiseled Deepslate'),1,[[id('Cobbled Deepslate Slab')],[id('Cobbled Deepslate Slab')]]]);
+  if(id('Copper Ingot')>0&&id('Lightning Rod')>0)CRAFTED.push([id('Lightning Rod'),1,[[id('Copper Ingot')],[id('Copper Ingot')],[id('Copper Ingot')]]]);
   DROPS[id('Nether Quartz Ore')]=[id('Nether Quartz'),1];DROPS[id('Nether Gold Ore')]=[id('Gold Nugget'),4];
   // nine small make one big, and back again
   for(const [small,big] of [['Coal','Block of Coal'],['Raw Iron','Block of Raw Iron'],['Raw Gold','Block of Raw Gold'],['Raw Copper','Block of Raw Copper'],['Iron ingot','Block of Iron'],['Gold Ingot','Block of Gold'],['Copper Ingot','Block of Copper'],['Diamond','Block of Diamond'],['Emerald','Block of Emerald'],['Lapis Lazuli','Block of Lapis Lazuli'],['Redstone Dust','Block of Redstone'],['Netherite Ingot','Block of Netherite'],['Iron Nugget','Iron ingot'],['Gold Nugget','Gold Ingot'],['Copper Nugget','Copper Ingot']]){
@@ -369,7 +385,8 @@ function sunlit(x,y,z,ceil=H){
 }
 const openSky=(x,y,z)=>{for(;y<H;y++)if(opaque(get(x,y,z)))return false;return true};
 // Block light: spread outwards from torches and lava, losing one level per block
-const glows=v=>v==16||v==GLOWSTONE||v==SHROOM||!!(SHAPE[v]&&SHAPE[v].kind=='torch');
+const AMETHYST_CLUSTER=names.indexOf('Amethyst Cluster');
+const glows=v=>v==16||v==GLOWSTONE||v==SHROOM||v==AMETHYST_CLUSTER||!!(SHAPE[v]&&SHAPE[v].kind=='torch');
 const lampLight=(cx,cz)=>lampRead(cx,cz,lampData(cx,cz,opaque,glows));
 function lampData(cx,cz,blocked,lit){
   const R=14,W=16+2*R,L=new Uint8Array(W*W*H),q=[],ox=cx*16-R,oz=cz*16-R;
