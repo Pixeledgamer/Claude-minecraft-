@@ -386,7 +386,7 @@ function sunlit(x,y,z,ceil=H){
 const openSky=(x,y,z)=>{for(;y<H;y++)if(opaque(get(x,y,z)))return false;return true};
 // Block light: spread outwards from torches and lava, losing one level per block
 const AMETHYST_CLUSTER=names.indexOf('Amethyst Cluster');
-const glows=v=>v==16||v==GLOWSTONE||v==SHROOM||v==AMETHYST_CLUSTER||names[v]=='Nether Portal'||names[v]=='End Portal'||names[v]=='End Gateway'||names[v]=='End Rod'||!!(SHAPE[v]&&SHAPE[v].kind=='torch');
+const glows=v=>v==16||v==GLOWSTONE||v==SHROOM||v==AMETHYST_CLUSTER||names[v]=='Nether Portal'||names[v]=='End Portal'||names[v]=='End Gateway'||names[v]=='End Rod'||names[v]=='Fire'||!!(SHAPE[v]&&SHAPE[v].kind=='torch');
 const lampLight=(cx,cz)=>lampRead(cx,cz,lampData(cx,cz,opaque,glows));
 function lampData(cx,cz,blocked,lit){
   const R=14,W=16+2*R,L=new Uint8Array(W*W*H),q=[],ox=cx*16-R,oz=cz*16-R;
@@ -453,7 +453,7 @@ function prepare(cx,cz){
   const s=survey(cx,cz);
   return context(s,skyLight(cx,cz,s.ceil),s.mask&5?lampLight(cx,cz):null);
 }
-const remember=(k,ctx)=>{prepared.set(k,ctx);if(prepared.size>12)prepared.delete(prepared.keys().next().value)};
+const remember=(k,ctx)=>{prepared.set(k,ctx);if(prepared.size>36)prepared.delete(prepared.keys().next().value)};
 const SECTIONS=H>>4,ALL_SECTIONS=[...Array(SECTIONS).keys()];
 function build(cx,cz,water,ctx,only=ALL_SECTIONS){
   const k=cx+','+cz+['','w','g'][water|0];
@@ -560,7 +560,8 @@ const buildAll=()=>{
   for(const [k,only] of touched){const [x,z]=k.split(',').map(Number);if(meshes[k])draw(x,z,[...only])}
   touched.clear();
   if(!meshes[cx+','+cz])draw(cx,cz);
-  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)for(const n of ALL_SECTIONS)queue.add((cx+x)+','+(cz+z)+','+n);
+  for(const dk of dirtyLight)queue.add(dk);
+  dirtyLight.clear();
 };
 // Redraw queued sections for a few milliseconds each frame
 function redrawNext(){

@@ -1,4 +1,4 @@
-# Pixeledcraft v0.42 item checklist (updated for 1.3 worldgen, 1.4 biomes, 1.5 structures, 1.6 Nether, 1.7 The End)
+# Pixeledcraft v0.43.1 item checklist (updated for 1.3 worldgen, 1.4 biomes, 1.5 structures, 1.6 Nether, 1.7 The End, 1.8 weather & liquids)
 ✅ in the game, ❌ not yet. "In the game" can mean a simple version (see notes).
 
 ## Colours
@@ -490,3 +490,8 @@ Any item in these categories of your list that is not ticked above is not in the
 
 ## Notes
 Beds are one block and only skip the night. Torches and lava give light. Buttons and pressure plates do nothing yet. Boats work while held over water. Harnesses have no use yet. Extra game items outside your list may appear above.
+
+## Added in v0.43 (1.8 weather, freezing & fire)
+- ✅ Snow Layer (carpet shape, accumulates in cold storms)
+- ✅ Fire (glowing plant shape, spreads to flammable blocks, extinguished by rain/water, burns forever on Netherrack/Soul Sand/Soul Soil)
+- ✅ Ice (freezes exposed water in cold biomes during storms)

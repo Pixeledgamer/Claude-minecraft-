@@ -13,14 +13,60 @@ const get=(x,y,z)=>{
   if(cx!==lx||cz!==lz){last16=chunk(cx,cz);lx=cx;lz=cz}
   return last16[at(x,y,z)];
 };
-let flows={},ravines=true;const wake=new Set();
-const touched=new Map();
+let flows={},waterlogged={},ravines=true;const wake=new Set();
+const canWaterlog=v=>!!(SHAPE[v]&&/slab|stairs|fence|gate|trap|pane|plate|button|sign|hanging|candle|shelf/.test(SHAPE[v].kind));
+const isWaterlogged=(x,y,z)=>!!waterlogged[x+','+y+','+z];
+const waterlog=(x,y,z)=>{if(!canWaterlog(get(x,y,z)))return false;waterlogged[x+','+y+','+z]=1;for(const [a,b,c] of AROUND)wake.add((x+a)+','+(y+b)+','+(z+c));return true};
+const unwaterlog=(x,y,z)=>{const k=x+','+y+','+z;if(!waterlogged[k])return false;delete waterlogged[k];return true};
+// Returns 'up' above Soul Sand, 'down' above Magma Block, or null
+function bubbleMode(x,y,z){
+  if(get(x,y,z)!==15)return null;
+  for(let dy=1;dy<=24&&y-dy>=0;dy++){
+    const v=get(x,y-dy,z);
+    if(v===15)continue;
+    const n=names[v]||'';
+    if(n==='Soul Sand')return 'up';
+    if(n==='Magma Block')return 'down';
+    return null;
+  }
+  return null;
+}
+const isFlammable=v=>/Planks|Log|Leaves|Wool|Carpet|Fence|Door|Bamboo|Shelf|Bookshelf/.test(names[v]||'');
+const burnsForever=v=>/Netherrack|Soul Sand|Soul Soil/.test(names[v]||'');
+const touched=new Map(),dirtyLight=new Set();
 const AROUND=[[0,0,0],[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-const set=(x,y,z,v)=>{if(y>0&&y<H){rev++;chunk(x>>4,z>>4)[at(x,y,z)]=v;edits[x+','+y+','+z]=v;delete flows[x+','+y+','+z];
-  prepared.clear();
-  for(const [a,,c] of AROUND){const k=((x+a)>>4)+','+((z+c)>>4);let t=touched.get(k);if(!t)touched.set(k,t=new Set());
-    for(const s of [(y-1)>>4,y>>4,(y+1)>>4])if(s>=0&&s<H>>4)t.add(s)}
-  for(const [a,b,c] of AROUND)wake.add((x+a)+','+(y+b)+','+(z+c))}};
+const markTouched=(cx,cz,s)=>{if(s<0||s>=(H>>4))return;const k=cx+','+cz;let t=touched.get(k);if(!t)touched.set(k,t=new Set());t.add(s)};
+const set=(x,y,z,v)=>{if(y<=0||y>=H)return;
+  const cx=x>>4,cz=z>>4,lx=x&15,ly=y&15,lz=z&15,sec=y>>4,ek=x+','+y+','+z;
+  const ch=chunk(cx,cz),idx=at(x,y,z),old=ch[idx];
+  if(old===v&&!flows[ek])return;
+  rev++;ch[idx]=v;edits[ek]=v;delete flows[ek];
+  const glowCh=typeof glows==='function'&&(glows(old)!==glows(v));
+  const opaqCh=typeof opaque!=='function'||opaque(old)!==opaque(v);
+  if(glowCh||opaqCh){
+    prepared.delete(cx+','+cz);
+    if(glowCh){
+      for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+        const nk=(cx+a)+','+(cz+b);prepared.delete(nk);
+        for(let s=Math.max(0,sec-1);s<=Math.min((H>>4)-1,sec+1);s++)dirtyLight.add(nk+','+s);
+      }
+    }else{
+      for(let s=0;s<sec;s++)dirtyLight.add(cx+','+cz+','+s);
+      if(lx<4)prepared.delete((cx-1)+','+cz);
+      if(lx>11)prepared.delete((cx+1)+','+cz);
+      if(lz<4)prepared.delete(cx+','+(cz-1));
+      if(lz>11)prepared.delete(cx+','+(cz+1));
+    }
+  }
+  markTouched(cx,cz,sec);
+  if(ly===0)markTouched(cx,cz,sec-1);
+  if(ly===15)markTouched(cx,cz,sec+1);
+  if(lx===0)markTouched(cx-1,cz,sec);
+  if(lx===15)markTouched(cx+1,cz,sec);
+  if(lz===0)markTouched(cx,cz-1,sec);
+  if(lz===15)markTouched(cx,cz+1,sec);
+  for(const [a,b,c] of AROUND)wake.add((x+a)+','+(y+b)+','+(z+c));
+};
 const liquid=v=>v==15||v==16, solid=v=>v&&!liquid(v);
 // 2D Perlin noise: a random gradient at each grid corner, smoothly blended
 function perlin(rand){

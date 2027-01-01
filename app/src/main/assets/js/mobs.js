@@ -90,27 +90,88 @@ function flow(dt){
     if(get(x,y-1,z)==v&&flows[x+','+(y-1)+','+z])continue;
     if(level<(v==15?7:3))for(const [a,b,c] of AROUND)if(!b&&(a||c)&&open(x+a,y,z+c))put(x+a,y,z+c,v,level+1);
   }
-  for(const k of dirty)for(const n of ALL_SECTIONS)queue.add(k+','+n);touched.clear();
+  for(const [k,only] of touched)for(const n of only)queue.add(k+','+n);for(const dk of dirtyLight)queue.add(dk);touched.clear();dirtyLight.clear();
 }
-// Rain, or snow in cold places, comes and goes; deserts stay dry
-let hudTime=0,storm=false,stormTime=120,drops;
+// Rain, thunderstorms, freezing water and snow layers in cold places; disabled outside Overworld
+let hudTime=0,storm=false,thunder=false,stormTime=120,flashTimer=0,freezeTimer=0,thunderTimer=12,fireTimer=0,drops;
+function coldAt(x,z){
+  const here=biomes&&land(x,z).b;
+  if(here&&/Desert|Badlands|Savanna|Jungle|Warm ocean/.test(here))return 1;
+  if(here&&/Snowy|Frozen|Grove|Ice spikes/.test(here))return -.35;
+  return here?warm(x/90,z/90):warm(x/40,z/40);
+}
+function freezeAndSnow(cx,cz){
+  const ice=N('Ice'),layer=N('Snow Layer');
+  const x=cx+(Math.random()*24|0)-12,z=cz+(Math.random()*24|0)-12;
+  if(coldAt(x,z)>=-.15)return false;
+  const y=surface(x,z);
+  if(y<=1||y>=H-2||!openSky(x,y+1,z))return false;
+  const top=get(x,y-1,z);
+  if(top===15&&ice>0){set(x,y-1,z,ice);buildAll();return true}
+  if(layer>0&&full(top)&&get(x,y,z)===0&&top!==ice&&names[top]!=='Packed Ice'&&names[top]!=='Blue Ice'){set(x,y,z,layer);buildAll();return true}
+  return false;
+}
+function fireTick(dt){
+  if((fireTimer+=dt)<2)return;fireTimer=0;
+  const fireId=N('Fire');if(fireId<=0)return;
+  const keys=Object.keys(edits).filter(k=>edits[k]===fireId).slice(0,24);
+  let dirty=false;
+  for(const k of keys){
+    const [x,y,z]=k.split(',').map(Number);
+    // Rain or touching water extinguishes fire
+    if(AROUND.some(([a,b,c])=>get(x+a,y+b,z+c)===15)||((typeof dim==='undefined'||dim==='overworld')&&storm&&coldAt(x,z)>=-.15&&openSky(x,y+1,z))){
+      set(x,y,z,0);dirty=true;continue;
+    }
+    const below=get(x,y-1,z);
+    // Slowly spread to nearby flammable blocks
+    if(Math.random()<.28){
+      const [dx,dy,dz]=AROUND[1+(Math.random()*6|0)];
+      const nx=x+dx,ny=y+dy,nz=z+dz;
+      if(isFlammable(get(nx,ny,nz))){
+        set(nx,ny,nz,fireId);dirty=true;
+      }
+    }
+    // Burn out unless on Netherrack/Soul Sand/Soul Soil
+    if(!burnsForever(below)&&Math.random()<.12){
+      if(isFlammable(below))set(x,y-1,z,0);
+      set(x,y,z,0);dirty=true;
+    }
+  }
+  if(dirty)buildAll();
+}
 function weather(dt){
-  if((stormTime-=dt)<0){storm=!storm;stormTime=storm?60+Math.random()*60:180+Math.random()*240}
+  const inOther=typeof dim!=='undefined'&&dim!=='overworld';
+  if((stormTime-=dt)<0){storm=!storm;thunder=storm&&Math.random()<.45;stormTime=storm?60+Math.random()*60:180+Math.random()*240}
   if(!drops){const a=new Float32Array(1800).map((_,i)=>Math.random()*(i%3==1?16:24)-(i%3==1?4:12));
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));
     drops=new THREE.Points(g,new THREE.PointsMaterial({size:.08,transparent:true,opacity:.8}));drops.frustumCulled=false;scene.add(drops)}
-  const here=biomes&&land(p.x,p.z).b,t=here?(/Desert|Badlands|Savanna/.test(here)?1:warm(p.x/90,p.z/90)):warm(p.x/40,p.z/40),snow=t<-.15;
+  if(inOther){drops.visible=false;flashTimer=0;return}
+  const t=coldAt(p.x,p.z),snow=t<-.15;
+  // Lightning flash & thunderclap during thunderstorms
+  if(storm&&thunder&&t<=.15){
+    if((thunderTimer-=dt)<0){
+      thunderTimer=10+Math.random()*16;flashTimer=.22;sfx('thunder');
+      // Occasional strike lights a fire on open wood/grass (unless prevented by a Lightning Rod nearby)
+      const sx=Math.floor(p.x)+(Math.random()*24|0)-12,sz=Math.floor(p.z)+(Math.random()*24|0)-12,sy=surface(sx,sz),fireId=N('Fire');
+      if(fireId>0&&sy>1&&sy<H-2&&openSky(sx,sy,sz)&&!AROUND.some(([a,b,c])=>/Lightning Rod/.test(names[get(sx+a,sy+b,sz+c)]||''))&&isFlammable(get(sx,sy-1,sz))){
+        set(sx,sy,sz,fireId);buildAll();
+      }
+    }
+  }
+  if(flashTimer>0)flashTimer=Math.max(0,flashTimer-dt);
+  // Gradual freezing of water into Ice and Snow Layer accumulation during cold snowstorms
+  if(storm&&snow&&(freezeTimer+=dt)>3.5){freezeTimer=0;freezeAndSnow(Math.floor(p.x),Math.floor(p.z))}
   drops.visible=storm&&t<=.15&&openSky(Math.floor(p.x),Math.floor(p.y+2),Math.floor(p.z));
   if(!drops.visible)return;
-  drops.material.color.set(snow?0xffffff:0x7fa8e0);drops.position.set(p.x,p.y,p.z);
+  drops.material.color.set(snow?0xffffff:(thunder?0x9cb8f0:0x7fa8e0));drops.position.set(p.x,p.y,p.z);
   const a=drops.geometry.attributes.position;
-  for(let i=1;i<1800;i+=3){a.array[i]-=dt*(snow?2:14);if(a.array[i]<-4)a.array[i]+=16}
+  for(let i=1;i<1800;i+=3){a.array[i]-=dt*(snow?2:thunder?18:14);if(a.array[i]<-4)a.array[i]+=16}
   a.needsUpdate=true;
 }
 function world_tick(dt){
   if(!difficulty){for(let i=mobs.length-1;i>=0;i--)if(mobs[i].k.hostile)removeMob(i);food=20}
   if((hudTime+=dt)>1){hudTime=0;showHp()}
-  redrawNext();survival(dt);flow(dt);weather(dt);breed(dt);fishing(dt);
+  redrawNext();survival(dt);flow(dt);weather(dt);fireTick(dt);breed(dt);fishing(dt);
   clock+=dt;
   const inNether=typeof dim!=='undefined'&&dim==='nether',inEnd=typeof dim!=='undefined'&&dim==='end';
   const light=inNether?.72:inEnd?.78:Math.max(.25,Math.min(1,.5+.8*Math.sin(clock/240*Math.PI*2)));
@@ -132,6 +193,7 @@ function world_tick(dt){
   U.uTime.value=(U.uTime.value+dt)%600;
   if(!sunDisc){sunDisc=disc(0xfff2a8);moonDisc=disc(0xdde4ff)}
   sunDisc.visible=!inNether&&!inEnd&&fancy&&!night;moonDisc.visible=!inNether&&!inEnd&&fancy&&night;
+  if(flashTimer>0)sky.setHex(0xdfe8ff);
   for(const o of [sunDisc,moonDisc])o.position.set(cam.position.x+SUN[0]*45,cam.position.y+SUN[1]*45,cam.position.z+SUN[2]*45);scene.background=sky;
   mat.color.setScalar(light);wet.color.setScalar(light);pane.color.setScalar(light);for(const c in mats)mats[c].color.setScalar(Math.max(.4,light));
   const count=h=>mobs.filter(m=>!!m.k.hostile===h).length;

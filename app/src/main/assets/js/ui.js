@@ -30,8 +30,9 @@ function slot(id,n,fn){
   }
   return e;
 }
+let allItemsCache=null,creativeInvReady=false;
 function label(){
-  if(creative)for(const i of ALL())inv[i]=999;
+  if(creative&&!creativeInvReady){creativeInvReady=true;for(const i of ALL())inv[i]=999}
   const bar=$('bar');
   if(!creative){
     sync();
@@ -66,7 +67,7 @@ function drawBars(){
     icon(['0001110','0011111','0011111','0111110','1100000','1100000'],90+n*8,part(food),'#c8823c');
   }
 }
-const changed=()=>{label();save()};
+const changed=()=>{label();saveSoon()};
 function breakExtra(x,y,z,v){
   delete signs[[x,y,z].join()];
   if(SHAPE[v]&&SHAPE[v].kind=='door')set(x,y+(SHAPE[v].top?-1:1),z,0);
@@ -158,12 +159,17 @@ function bucket(){
     const d=new THREE.Vector3(0,0,-1).applyEuler(cam.rotation);
     for(let t=0;t<5;t+=.1){
       const v=cam.position.clone().addScaledVector(d,t),x=Math.floor(v.x),y=Math.floor(v.y),z=Math.floor(v.z),c=get(x,y,z);
+      if(isWaterlogged(x,y,z)){unwaterlog(x,y,z);if(!creative)add(pick,-1);add(N('Water Bucket'),1);sfx('place');buildAll();changed();return}
       if((c==15||c==16)&&!flows[x+','+y+','+z]){set(x,y,z,0);if(!creative)add(pick,-1);add(N(c==15?'Water Bucket':'Lava Bucket'),1);sfx('place');buildAll();changed();return}
       if(c&&c!=15&&c!=16)return;
     }
     return;
   }
-  const h=aim();if(!h||!h.prev||get(...h.prev))return;
+  const h=aim();if(!h)return;
+  if(name=='Water Bucket'&&canWaterlog(get(...h.c))&&!isWaterlogged(...h.c)){
+    waterlog(...h.c);if(!creative){add(pick,-1);add(N('Bucket'),1)}sfx('place');buildAll();changed();return;
+  }
+  if(!h.prev||get(...h.prev))return;
   set(...h.prev,name=='Water Bucket'?15:16);if(!creative){add(pick,-1);add(N('Bucket'),1)}sfx('place');buildAll();changed();
 }
 // Bows fire arrows that drop with distance
@@ -222,12 +228,16 @@ function place(){
     const ep=N('End Portal'),[ex,ey,ez]=h.c;
     if(ep>0){set(ex,ey+1,ez,ep);sfx('xp');buildAll();changed();tell('End portal opened — walk in or tap to enter The End');return}
   }
-  if(names[pick]==='Flint and Steel'&&have(pick)&&names[v]==='Obsidian'){
-    const pBlock=N('Nether Portal'),[ox,oy,oz]=h.c;
-    if(pBlock>0){
-      const px=h.prev?h.prev[0]:ox,py=h.prev?h.prev[1]:oy+1,pz=h.prev?h.prev[2]:oz;
-      set(px,py,pz,pBlock);if(get(px,py+1,pz)===0)set(px,py+1,pz,pBlock);
-      sfx('xp');buildAll();changed();tell('Nether portal lit — walk in or tap to travel');return;
+  if(names[pick]==='Flint and Steel'&&have(pick)){
+    if(names[v]==='Obsidian'){
+      const pBlock=N('Nether Portal'),[ox,oy,oz]=h.c;
+      if(pBlock>0){
+        const px=h.prev?h.prev[0]:ox,py=h.prev?h.prev[1]:oy+1,pz=h.prev?h.prev[2]:oz;
+        set(px,py,pz,pBlock);if(get(px,py+1,pz)===0)set(px,py+1,pz,pBlock);
+        sfx('xp');buildAll();changed();tell('Nether portal lit — walk in or tap to travel');return;
+      }
+    }else if(h.prev&&get(...h.prev)===0&&N('Fire')>0){
+      set(...h.prev,N('Fire'));sfx('place');buildAll();changed();return;
     }
   }
   if(use(v,h.c))return;
@@ -296,10 +306,11 @@ function mine(dt){
   crack.visible=true;crack.position.set(x+.5,y+.5,z+.5);crack.material.map=cracks[Math.min(7,mining.t/need*8|0)];crack.scale.setScalar(1+Math.abs(Math.sin(mining.t*18))*.025);
   if(mining.t<need)return;
   if(!creative&&/Bedrock|Reinforced/.test(names[v])){mining=null;return}
-  if(creative){set(x,y,z,0);burst(x,y,z,T(v));crack.visible=false;mining=null;held.br=false;buildAll();save();return}
+  const wasWL=isWaterlogged(x,y,z);if(wasWL)unwaterlog(x,y,z);
+  if(creative){set(x,y,z,wasWL?15:0);burst(x,y,z,T(v));crack.visible=false;mining=null;held.br=false;buildAll();saveSoon();return}
   sfx('break');if(!creative&&/Ore$|Debris/.test(names[v])){xp+=3;sfx('xp')}
   if(v==11||(SHAPE[v]&&/shelf|shulker/.test(SHAPE[v].kind))){for(const [i,n] of Object.entries(chests[k]||{}))add(i,n);delete chests[k]}
-  breakExtra(x,y,z,v);breakExtra(x,y,z,v);set(x,y,z,0);crack.visible=false;burst(x,y,z,T(v));
+  breakExtra(x,y,z,v);set(x,y,z,wasWL?15:0);crack.visible=false;burst(x,y,z,T(v));
   if(!rock||POWER[tier('pick')]>=required(v)){const d=DROPS[v];d?add(...d):add(SHAPE[v]?v-SHAPE[v].off:v,1)}
   if(v==CROP[3])add(N('Wheat Seeds'),2);
   if(names[v]=='Short Grass'&&Math.random()<.5)add(N('Wheat Seeds'),1);
@@ -324,7 +335,7 @@ const GEAR={13:['pick',1],14:['pick',2],22:['pick',3],27:['sword',1],24:['sword'
   32:['shovel',1],33:['shovel',2],34:['shovel',3],35:['head',3],25:['chest',3],36:['legs',3],37:['feet',3]};
 const DEFENCE={35:2,25:6,36:5,37:2},SLOTS=['head','chest','legs','feet'];
 let jobs=[],signs={},worn={},creative=false,flying=false;
-const ALL=()=>names.map((n,i)=>i).filter(i=>(placeable(i)&&!(SHAPE[i]&&SHAPE[i].off))||isTool(i)||DEFENCE[i]||ITEM[i]);
+const ALL=()=>allItemsCache||(allItemsCache=names.map((n,i)=>i).filter(i=>(placeable(i)&&!(SHAPE[i]&&SHAPE[i].off))||isTool(i)||DEFENCE[i]||ITEM[i]));
 const isTool=i=>GEAR[i]&&!DEFENCE[i];
 const tier=kind=>GEAR[pick]&&GEAR[pick][0]===kind&&have(pick)?GEAR[pick][1]:0;
 const defence=()=>Object.values(worn).reduce((a,i)=>a+DEFENCE[i],0);
@@ -373,11 +384,17 @@ function dive(dt){
   const inOtherDim=typeof dim!=='undefined'&&dim!=='overworld';
   if(under){scene.fog.near=1;scene.fog.far=18;scene.fog.color.setHex(0x14508a);scene.background=scene.fog.color}
   else if(!inOtherDim){scene.fog.near=1000;scene.fog.far=2000}
-  breath=under&&!creative?breath-dt:15;
-  $('air').textContent=air<15?'Air '+'●'.repeat(Math.max(0,Math.ceil(air/1.5))):'';
+  const fx=Math.floor(p.x),fy=Math.floor(p.y+.5),fz=Math.floor(p.z);
+  const bMode=bubbleMode(fx,fy,fz);
+  if(bMode==='up'){p.vy=Math.min(7.5,p.vy+24*dt);breath=15;air=15}
+  else if(bMode==='down'){p.vy=Math.max(-6.5,p.vy-18*dt);breath=15;air=15}
+  breath=under&&!bMode&&!creative?breath-dt:15;
+  air=under&&!bMode&&!creative?air-dt:15;
+  $('air').textContent=bMode==='up'?'▲ Bubbles':bMode==='down'?'▼ Whirlpool':(air<15?'Air '+'●'.repeat(Math.max(0,Math.ceil(air/1.5))):'');
   if(air<=0){hurt(2);air=1}
-  // Stepping inside a Nether Portal teleports smoothly between Overworld and Nether
-  const feet=get(Math.floor(p.x),Math.floor(p.y+.5),Math.floor(p.z));
+  // Stepping inside a Nether Portal, End Portal, End Gateway, or Fire
+  const feet=get(fx,fy,fz);
+  if(names[feet]==='Fire'&&!creative){if((fireHurt+=dt)>.7){fireHurt=0;hurt(1)}}else fireHurt=0;
   if(names[feet]==='Nether Portal'||names[feet]==='End Portal'||names[feet]==='End Gateway'){
     if((portalCd=(portalCd||0)+dt)>1.1){
       portalCd=0;
@@ -397,7 +414,7 @@ function warpEndGateway(){
   p.x=tx+.5;p.y=ty;p.z=tz+.5;p.vy=0;buildAll();save();
   tell(out?'Warped to Outer End Islands':'Returned to Central End Island');
 }
-let portalCd=0,portalLock=0;
+let portalCd=0,portalLock=0,fireHurt=0;
 function buildArrivalPortal(x,y,z){
   const obs=N('Obsidian'),pt=N('Nether Portal');
   if(obs<=0||pt<=0)return;
@@ -412,13 +429,13 @@ function travelDimension(target){
   if(target===dim||performance.now()<portalLock)return;
   portalLock=performance.now()+2500;
   syncDimStore();
-  clearMobs();Object.keys(meshes).forEach(unload);job=null;queue.clear();touched.clear();prepared.clear();
+  clearMobs();Object.keys(meshes).forEach(unload);job=null;queue.clear();touched.clear();dirtyLight.clear();prepared.clear();creativeInvReady=false;
   const prevDim=dim;
   const nx=target==='end'?28:(target==='nether'?Math.floor(p.x/8):(prevDim==='nether'?Math.floor(p.x*8):24));
   const nz=target==='end'?0:(target==='nether'?Math.floor(p.z/8):(prevDim==='nether'?Math.floor(p.z*8):24));
   dim=target;
-  const st=dimStore[dim]||(dimStore[dim]={edits:{},chests:{},flows:{},signs:{}});
-  edits=st.edits||{};chests=st.chests||{};flows=st.flows||{};signs=st.signs||{};
+  const st=dimStore[dim]||(dimStore[dim]={edits:{},chests:{},flows:{},signs:{},waterlogged:{}});
+  edits=st.edits||{};chests=st.chests||{};flows=st.flows||{};signs=st.signs||{};waterlogged=st.waterlogged||{};
   wake.clear();Object.keys(flows).forEach(k=>wake.add(k));
   epoch++;chunks.clear();lx=undefined;
   const ty=target==='end'?(high?62:33):target==='nether'?Math.min(H-22,high?34:20):Math.max(SEA+2,surface(nx,nz));
@@ -505,6 +522,19 @@ CRAFTED.push([N('Bucket'),1,[[21,0,21],[0,21,0]]],[N('Bow'),1,[[0,9,9],[9,0,9],[
   addPlant('End Rod',ti=>{dot(ti,7,2,2,13,'#f5f2ea');dot(ti,6,13,4,3,'#9e6cb0')});
   const eyeId=names.length;ITEM[eyeId]={type:'Gem',colour:'Eye of Ender',c:0x27b59a};names.push('Eye of Ender');
   if(N('Amethyst Shard')>0&&N('Emerald')>0)CRAFTED.push([eyeId,1,[[N('Amethyst Shard'),N('Emerald')]]]);
+  // 1.8 Weather, freezing & fire blocks (appended last so saved world IDs never shift)
+  const snowLayerId=names.length;names.push('Snow Layer');SHAPE[snowLayerId]={base:19,kind:'carpet',off:0,face:0};TILE[snowLayerId]=19;
+  addPlant('Fire',ti=>{
+    const r=rng(943);
+    for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+      const dist=Math.abs(x-7.5)+y*.22;
+      if(y>3&&dist<7.5+(r()-.5)*2.2){
+        g.fillStyle=y>11?'#fff08a':y>7?'#ffa524':'#e34b19';
+        g.fillRect((ti&15)*16+x,(ti>>4)*16+y,1,1);
+      }
+    }
+  });
+  addBlock('Ice','9ec4f7','tube');
   void pId;
 }
 
@@ -550,7 +580,7 @@ function button(text,fn,off){
 function panel(title){
   for(const k in held)held[k]=false;
   $('m').textContent=title;$('m').style.display='block';
-  button('Close',()=>$('m').style.display='none');
+  button('Close',()=>{$('m').style.display='none';flushSave()});
 }
 function drawCraft(){
   const top=$('m').scrollTop;
@@ -634,7 +664,7 @@ function chest(k){
   for(const it of piles(c))box.append(slot(it.id,it.n,()=>{toBag(c,it.id,it.n);changed();chest(k)}));
   label2('Your items');
   const mine=row();
-  if(creative)for(const [i,n] of Object.entries(inv))mine.append(slot(+i,n,()=>{c[i]=(c[i]||0)+64;chest(k);save()}));
+  if(creative)for(const i of ALL())mine.append(slot(i,inv[i]||999,()=>{c[i]=(c[i]||0)+64;chest(k);saveSoon()}));
   else{sync();layout.forEach((it,i)=>{if(it)mine.append(slot(it.id,it.n,()=>{toChest(c,i);changed();chest(k)}))})}
   $('m').scrollTop=top;
 }
@@ -683,15 +713,34 @@ function model(id){
   return new THREE.Mesh(geo(pos,col,id?uv:null),id?blockMat:flatMat);
 }
 function shoot(m){studio.add(m);view.render(studio,lens);studio.remove(m)}
-const iconCache={};
-function icon(id){
-  let c=iconCache[id];
-  if(!c){
-    const m=model(id);m.rotation.set(m.userData.flat?0:.52,m.userData.flat?0:Math.PI/4,0);shoot(m);m.geometry.dispose();
-    c=iconCache[id]=document.createElement('canvas');c.width=c.height=64;c.getContext('2d').drawImage($('hand'),0,0,64,64);
-    handKey=null;
+const iconCache={};let iconScratch=null,iconQueue=[],iconQueued=new Set(),iconPending=new Map(),iconPump=false;
+function renderIconUrl(id){
+  if(!iconScratch){iconScratch=document.createElement('canvas');iconScratch.width=iconScratch.height=48}
+  const m=model(id);m.rotation.set(m.userData.flat?0:.52,m.userData.flat?0:Math.PI/4,0);shoot(m);m.geometry.dispose();
+  const g=iconScratch.getContext('2d');g.clearRect(0,0,48,48);g.drawImage($('hand'),0,0,48,48);
+  const url=iconScratch.toDataURL();iconCache[id]=url;return url;
+}
+function flushIcons(){
+  iconPump=false;
+  const start=performance.now();
+  while(iconQueue.length&&performance.now()-start<4){
+    const id=iconQueue.shift();iconQueued.delete(id);
+    const url=iconCache[id]||renderIconUrl(id);
+    const list=iconPending.get(id);
+    if(list){for(const el of list){el.src=url;el.style.visibility='visible'}iconPending.delete(id)}
   }
-  const out=document.createElement('canvas');out.width=out.height=64;out.getContext('2d').drawImage(c,0,0);return out;
+  if(iconQueue.length){iconPump=true;requestAnimationFrame(flushIcons)}
+  else handKey=null;
+}
+function icon(id){
+  const img=document.createElement('img');img.width=img.height=32;img.decoding='async';img.alt='';
+  const url=iconCache[id];
+  if(url){img.src=url;return img}
+  img.style.visibility='hidden';
+  let list=iconPending.get(id);if(!list)iconPending.set(id,list=[]);list.push(img);
+  if(!iconQueued.has(id)){iconQueued.add(id);iconQueue.push(id)}
+  if(!iconPump){iconPump=true;requestAnimationFrame(flushIcons)}
+  return img;
 }
 let held3d=null;
 function drawHand(dt){
@@ -716,9 +765,10 @@ const KEYS={KeyW:'f',KeyS:'k',KeyA:'l',KeyD:'r',Space:'j',ShiftLeft:'dn',KeyR:'r
 document.addEventListener('keydown',e=>{
   if(!current||e.target.tagName==='INPUT')return;
   if(KEYS[e.code]){held[KEYS[e.code]]=true;e.preventDefault()}
-  else if(e.code==='KeyE'){if($('m').style.display==='block')$('m').style.display='none';else{document.exitPointerLock();bag()}}
+  else if(e.code==='KeyE'){if($('m').style.display==='block'){$('m').style.display='none';flushSave()}else{document.exitPointerLock();bag()}}
+  else if(e.code==='Escape'&&$('m').style.display==='block'){$('m').style.display='none';flushSave()}
   else if(e.code==='KeyF'&&creative){flying=!flying;p.vy=0}
-  else if(e.code==='KeyM'){document.exitPointerLock();menu()}
+  else if(e.code==='KeyM'){flushSave();document.exitPointerLock();menu()}
   else if(/^Digit[1-9]$/.test(e.code)){const b=$('bar').children[+e.code[5]-1];if(b)b.click()}
 });
 document.addEventListener('keyup',e=>{if(KEYS[e.code])held[KEYS[e.code]]=false});
@@ -737,19 +787,19 @@ if(!worlds.length){const old=read('world2');
 function openWorld(id){
   if(!ready)return;
   const d=read('w_'+id)||{};
-  clearMobs();Object.keys(meshes).forEach(unload);job=null;queue.clear();touched.clear();prepared.clear();
+  clearMobs();Object.keys(meshes).forEach(unload);job=null;queue.clear();touched.clear();dirtyLight.clear();prepared.clear();creativeInvReady=false;
   dim=(d.dim==='nether'||d.dim==='end')?d.dim:'overworld';
-  dimStore=d.dimStore||{overworld:{edits:d.edits||{},chests:d.chests||{},flows:d.flows||{},signs:d.signs||{}},nether:{edits:{},chests:{},flows:{},signs:{}},end:{edits:{},chests:{},flows:{},signs:{}}};
-  if(!dimStore.end)dimStore.end={edits:{},chests:{},flows:{},signs:{}};
-  const act=dimStore[dim]||(dimStore[dim]={edits:{},chests:{},flows:{},signs:{}});
+  dimStore=d.dimStore||{overworld:{edits:d.edits||{},chests:d.chests||{},flows:d.flows||{},signs:d.signs||{},waterlogged:d.waterlogged||{}},nether:{edits:{},chests:{},flows:{},signs:{},waterlogged:{}},end:{edits:{},chests:{},flows:{},signs:{},waterlogged:{}}};
+  if(!dimStore.end)dimStore.end={edits:{},chests:{},flows:{},signs:{},waterlogged:{}};
+  const act=dimStore[dim]||(dimStore[dim]={edits:{},chests:{},flows:{},signs:{},waterlogged:{}});
   inv=d.inv||{};worn=d.worn||{};signs=act.signs||d.signs||{};jobs=d.jobs||[];layout=d.layout||Array(36).fill(null);hot=0;moving=null;creative=!!d.creative;flying=false;pick=1;$('fly').style.display=$('dn').style.display=creative?'block':'none';chests=act.chests||d.chests||{};hp=d.hp||20;food=d.food??20;clock=d.clock||20;
   tall=d.seed===undefined||!!d.tall;SEA=tall?22:9;
   // Worlds made from v0.25 are 128 blocks tall; older worlds keep their own height and terrain
   high=d.seed===undefined||!!d.high;lush=d.seed===undefined||!!d.lush;variety=d.seed===undefined||!!d.variety;H=high?128:64;if(high)SEA=48;
   ALL_SECTIONS.length=0;for(let n=0;n<H>>4;n++)ALL_SECTIONS.push(n);
-  flows=d.flows||{};wake.clear();Object.keys(flows).forEach(k=>wake.add(k));
+  flows=act.flows||d.flows||{};waterlogged=act.waterlogged||d.waterlogged||{};wake.clear();Object.keys(flows).forEach(k=>wake.add(k));
   ravines=d.seed===undefined||!!d.ravines;biomes=d.seed===undefined||!!d.biomes;structures=d.seed===undefined||!!d.structures;xp=d.xp||0;wear=d.wear||{};breath=15;bed=d.bed||null;
-  if(d.seed!==undefined){edits=act.edits||d.edits||{};setSeed(d.seed)}else{dim='overworld';dimStore={overworld:{edits:{},chests:{},flows:{},signs:{}},nether:{edits:{},chests:{},flows:{},signs:{}}};generate()}
+  if(d.seed!==undefined){edits=act.edits||d.edits||{};setSeed(d.seed)}else{dim='overworld';dimStore={overworld:{edits:{},chests:{},flows:{},signs:{},waterlogged:{}},nether:{edits:{},chests:{},flows:{},signs:{},waterlogged:{}},end:{edits:{},chests:{},flows:{},signs:{},waterlogged:{}}};waterlogged={};generate()}
   if(d.pos){[p.x,p.y,p.z,p.yaw]=d.pos;p.vy=0}else spawn();
   for(const a of d.animals||[])if(KINDS[a.n])spawnAnimal(KINDS[a.n],a);
   current=id;$('menu').style.display=$('m').style.display='none';label();buildAll();save();
@@ -773,7 +823,7 @@ function menu(to){
   const go=(text,where)=>add('button',text,()=>menu(where));
   const row=()=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:8px';box.append(r);return r};
   const onOff=v=>v?'ON':'OFF';
-  add('h2',page=='main'?'Pixeledcraft v0.42':page[0].toUpperCase()+page.slice(1));
+  add('h2',page=='main'?'Pixeledcraft v0.43.1':page[0].toUpperCase()+page.slice(1));
   if(saveFailed)add('p','Storage is full: the last save failed. Delete a world.');
   if(page=='main'){
     const last=worlds.find(w=>w.id===lastWorld);
@@ -829,7 +879,7 @@ function menu(to){
 }
 const applyQuality=()=>{const d=devicePixelRatio||1;ren.setPixelRatio([Math.min(1.5,d),.75,1,Math.min(2,d)][quality]);ren.setSize(innerWidth,innerHeight)};
 addEventListener('keydown',e=>{if(e.key=='Escape'&&!current&&page!='main')menu(page=='create'?'worlds':'main')});
-$('nw').onclick=menu;
+$('nw').onclick=()=>{flushSave();menu()};
 // Texture packs: reads a Java Edition resource pack zip that the player picks
 const ALIAS={grass:'grass_block_side',soil:'dirt',wood:'oak_log',leaves:'oak_leaves',planks:'oak_planks',workbench:'crafting_table_front',furnace:'furnace_front',water:'water_still',lava:'lava_still',cactus:'cactus_side',block_of_lapis_lazuli:'lapis_block',lapis_lazuli_ore:'lapis_ore',deepslate_lapis_lazuli_ore:'deepslate_lapis_ore',block_of_quartz:'quartz_block_side',quartz_block:'quartz_block_side',basalt:'basalt_side',magma_block:'magma',podzol:'podzol_side',mycelium:'mycelium_side',dirt_path:'dirt_path_top',ancient_debris:'ancient_debris_side',young_wheat_1:'wheat_stage1',young_wheat_2:'wheat_stage3',young_wheat_3:'wheat_stage5',ripe_wheat:'wheat_stage7',raw_meat:'porkchop',redstone_dust:'redstone',nether_quartz:'quartz'};
 const texName=n=>{let k=n.toLowerCase().replace(/ /g,'_').replace('waxed_','');k=ALIAS[k]||k.replace(/^block_of_(.*)/,'$1_block');
@@ -866,7 +916,7 @@ function applyPack(files){
         if(k=='top'&&/_log_top|_stem_top|pillar_top/.test(file))F.bottom=n;if(current)buildAll()}
       else if(to.item)packItems[to.item]=c;
       else{const a=atlas.getContext('2d'),x=(to.tile&15)*16,y=(to.tile>>4)*16;if(to.clear)a.clearRect(x,y,16,16);a.drawImage(c,x,y)}
-      tex.needsUpdate=true;for(const k in iconCache)delete iconCache[k];handKey=null;
+      tex.needsUpdate=true;for(const k in iconCache)delete iconCache[k];iconQueue.length=0;iconQueued.clear();iconPending.clear();handKey=null;
     };
     img.src=files[file];
   });
@@ -939,7 +989,7 @@ function debug(now){
   const deg=((-p.yaw*180/Math.PI+180)%360+360)%360-180;
   const dir=Math.abs(deg)<45?'south (+Z)':Math.abs(deg)>135?'north (-Z)':deg>0?'west (-X)':'east (+X)';
   const t=clock%240/240,hour=(6+t*24)%24,mem=performance.memory;
-  dbgL.textContent=['Pixeledcraft v0.42 ('+(creative?'creative':'survival')+')',
+  dbgL.textContent=['Pixeledcraft v0.43.1 ('+(creative?'creative':'survival')+')',
     fps+' FPS, worst frame '+worst.toFixed(0)+' ms',
     'XYZ: '+[p.x,p.y,p.z].map(v=>v.toFixed(2)).join(' / '),
     'Block: '+x+' '+y+' '+z,
@@ -985,7 +1035,7 @@ let sayTimer;const tell=t=>{say.textContent=t;say.style.display='block';clearTim
 function command(text){
   const [name,...a]=text.trim().replace(/^\//,'').split(/\s+/);
   if(name=='time')clock=a[0]=='night'?170:20;
-  else if(name=='weather'){storm=a[0]=='rain';stormTime=200}
+  else if(name=='weather'){storm=a[0]=='rain'||a[0]=='thunder';thunder=a[0]=='thunder';flashTimer=thunder?.25:0;stormTime=200}
   else if(name=='tp'&&a.length==3&&a.every(v=>v!==''&&isFinite(v))){[p.x,p.y,p.z]=a.map(Number);p.vy=0}
   else if(name=='gamemode'){creative=a[0]=='creative';flying=false;$('fly').style.display=$('dn').style.display=creative?'block':'none'}
   else if(name=='give'){const n=+a[a.length-1]>0?Math.min(999,Math.floor(+a.pop())):1,id=names.findIndex(m=>m.toLowerCase()==a.join(' ').toLowerCase());
@@ -995,7 +1045,7 @@ function command(text){
   else if(name=='nether')return travelDimension('nether');
   else if(name=='end')return travelDimension('end');
   else if(name=='overworld')return travelDimension('overworld');
-  else return tell('/time day|night, /weather clear|rain, /tp x y z, /gamemode creative|survival, /give item [count], /seed, /xp n, /nether, /end, /overworld');
+  else return tell('/time day|night, /weather clear|rain|thunder, /tp x y z, /gamemode creative|survival, /give item [count], /seed, /xp n, /nether, /end, /overworld');
   label();showHp();save();tell('Done');
 }
 const openCmd=t=>{if(!current)return;for(const k in held)held[k]=false;document.exitPointerLock?.();cmd.style.display='block';cmd.value=t;cmd.focus()};
@@ -1015,6 +1065,9 @@ function loop(now){
   debug(now);
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(!current){requestAnimationFrame(loop);return}
+  const paused=$('m').style.display=='block';
+  if(paused){if(!loop.wasPaused){loop.wasPaused=true;ren.render(scene,cam)}requestAnimationFrame(loop);return}
+  loop.wasPaused=false;
   const f=(held.f?1:0)-(held.k?1:0),s=(held.r?1:0)-(held.l?1:0),feet=get(Math.floor(p.x),Math.floor(p.y+.2),Math.floor(p.z)),swim=liquid(feet),crouch=!flying&&(sneak||held.dn),run=!crouch&&(sprint||held.run)&&f>0&&food>6,afloat=riding()&&(swim||liquid(get(Math.floor(p.x),Math.floor(p.y-.3),Math.floor(p.z)))),under=names[get(Math.floor(p.x),Math.floor(p.y-.1),Math.floor(p.z))]||'',sp=(afloat?8:swim?2.5:crouch?1.6:run?7:4.5)*(/Soul Sand|^Mud$/.test(under)?.5:under=='Soul Soil'?.8:under=='Dirt Path'?1.25:/Ice$/.test(under)?1.4:1)*dt;
   if(under=='Magma Block'&&p.ground&&!crouch)hurt(2*dt);
   if(run&&!creative)hunger+=dt*2;
@@ -1022,7 +1075,6 @@ function loop(now){
   // Crouching keeps you from walking off a ledge
   const safe=(x,z)=>!crouch||!p.ground||hits(x,p.y-.1,z);
   if(feet==16)hurt(8*dt);
-  const paused=$('m').style.display=='block';
   const dx=(-Math.sin(p.yaw)*f+Math.cos(p.yaw)*s)*sp,dz=(-Math.cos(p.yaw)*f-Math.sin(p.yaw)*s)*sp;
   if(!hits(p.x+dx,p.y,p.z)&&safe(p.x+dx,p.z))p.x+=dx;
   else if(p.ground&&!crouch&&!hits(p.x+dx,p.y+.55,p.z)){p.y+=.55;p.x+=dx}
@@ -1037,7 +1089,7 @@ function loop(now){
   if(swim){p.vy=Math.max(p.vy,-2);if(held.j)p.vy=4}p.ground=false;
   if(!hits(p.x,p.y+p.vy*dt,p.z))p.y+=p.vy*dt;else{p.ground=p.vy<0;if(p.vy<-13)hurt(Math.floor(-p.vy-12));p.vy=0}
   cam.position.set(p.x,p.y+(crouch?1.3:1.6),p.z);cam.rotation.set(p.pitch,p.yaw,0);dive(dt);
-  if(!paused){world_tick(dt);mine(dt)}
+  world_tick(dt);mine(dt);
   stream();
   moveBits(dt);
   drawHand(dt);

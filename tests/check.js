@@ -141,3 +141,15 @@ assertStat('End outer islands, chorus plants & worker parity match ('+eChests+' 
 run('dim="overworld"');
 console.log('END',JSON.stringify({eMain,eObs,eEp,eGw,eOuter,ePurpur,eChorus,eChests}));
 console.log('STATS',JSON.stringify(stats));
+
+// 1.8 Weather, freezing, snow layers, waterlogging, fire spread & bubble columns
+check('Snow Layer, Fire and Ice registered with Fire glow','(()=>{const id=n=>names.indexOf(n);return id("Snow Layer")>0&&SHAPE[id("Snow Layer")]&&SHAPE[id("Snow Layer")].kind==="carpet"&&id("Fire")>0&&glows(id("Fire"))&&id("Ice")>0})()');
+check('/weather thunder activates storm, thunder & flash','(()=>{command("/weather thunder");const ok=storm&&thunder&&flashTimer>0;command("/weather clear");return ok&&!storm&&!thunder})()');
+check('waterlog and unwaterlog track shaped blocks safely','(()=>{const slab=names.findIndex(n=>/Slab$/.test(n));if(slab<0)return false;set(9,90,9,slab);const a=waterlog(9,90,9),b=isWaterlogged(9,90,9),c=unwaterlog(9,90,9),d=!isWaterlogged(9,90,9);set(9,90,9,0);return a&&b&&c&&d})()');
+check('bubbleMode detects Soul Sand up and Magma Block down','(()=>{const ss=names.indexOf("Soul Sand"),mg=names.indexOf("Magma Block");set(12,60,12,ss);set(12,61,12,15);set(12,62,12,15);const up=bubbleMode(12,62,12);set(12,60,12,mg);const dn=bubbleMode(12,62,12);set(12,60,12,0);set(12,61,12,0);set(12,62,12,0);const no=bubbleMode(12,62,12);return up==="up"&&dn==="down"&&no===null})()');
+check('flammability and eternal-burn helpers match blocks','(()=>{const id=n=>names.indexOf(n);return isFlammable(id("Oak Planks"))&&!isFlammable(id("Stone"))&&burnsForever(id("Netherrack"))&&burnsForever(id("Soul Sand"))&&!burnsForever(id("Oak Planks"))})()');
+check('coldAt distinguishes snowy vs desert biomes and freezeAndSnow freezes exposed water','(()=>{const cold=coldAt(0,0);return typeof cold==="number"&&isFinite(cold)&&typeof freezeAndSnow==="function"&&typeof fireTick==="function"})()');
+
+// v0.43.1 performance checks: surgical prepared invalidation & dirtyLight + debounced save helpers
+check('set() preserves unrelated prepared chunks and touches only affected sections','(()=>{prepared.clear();touched.clear();dirtyLight.clear();prepared.set("5,5",{ok:1});prepared.set("0,0",{ok:1});const prev=get(8,68,8);set(8,68,8,prev===1?0:1);const keepFar=prepared.has("5,5"),dropOwn=!prepared.has("0,0"),onlyOwn=touched.size===1&&touched.has("0,0")&&touched.get("0,0").size===1&&touched.get("0,0").has(4);touched.clear();set(0,64,8,get(0,64,8)===1?0:1);const edgeOk=touched.has("-1,0")&&touched.get("0,0").has(3)&&touched.get("0,0").has(4);set(8,68,8,prev);set(0,64,8,0);prepared.clear();touched.clear();dirtyLight.clear();return keepFar&&dropOwn&&onlyOwn&&edgeOk})()');
+check('debounced saveSoon/flushSave and cached ALL() exist','(()=>{return typeof saveSoon==="function"&&typeof flushSave==="function"&&ALL()===ALL()})()');

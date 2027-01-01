@@ -42,11 +42,11 @@ const MENU_ART=[[/^Worlds/,'world'],[/^Graphics/,'graphics'],[/^Sounds|^Test/,'s
 const LEVELS=['Peaceful','Easy','Normal','Hard'],level=()=>Math.floor(Math.sqrt(xp/5));
 // Short synthesised effects, so no sound files are needed
 function sfx(kind){
-  const group={break:'Blocks',place:'Blocks',hit:'Creatures',hurt:'Creatures',xp:'Experience'}[kind],loud=volume.Master*volume[group]/10000;
+  const group={break:'Blocks',place:'Blocks',hit:'Creatures',hurt:'Creatures',xp:'Experience',thunder:'Master'}[kind]||'Blocks',loud=volume.Master*(group==='Master'?100:volume[group])/10000;
   if(!loud)return;
   try{const now=performance.now();if(now-lastSound<120)return;lastSound=now;
     audio=audio||new AudioContext();audio.resume();
-    const [from,to,type,len]={break:[180,60,'square',.12],place:[240,140,'triangle',.08],hurt:[320,90,'sawtooth',.2],xp:[700,1400,'sine',.15],hit:[150,80,'square',.08]}[kind];
+    const [from,to,type,len]={break:[180,60,'square',.12],place:[240,140,'triangle',.08],hurt:[320,90,'sawtooth',.2],xp:[700,1400,'sine',.15],hit:[150,80,'square',.08],thunder:[110,28,'sawtooth',.75]}[kind]||[180,80,'square',.1];
     const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type=type;
     o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+len);
     g.gain.setValueAtTime(.12*loud,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+len);
